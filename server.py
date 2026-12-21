@@ -70,7 +70,7 @@ def get_lan_ip() -> str:
 def load_config() -> Dict[str, Any]:
     default = {
         "gemini_api_key": os.environ.get("GEMINI_API_KEY", ""),
-        "gemini_model": "gemini-2.5-flash",
+        "gemini_model": "gemini-3.5-flash-lite",
         "teacher_name": "老師",
         "course_title": "AI 高互動 InterAct 課堂",
     }

@@ -365,9 +365,10 @@ D. 備課、批改與回饋占走所有時間</textarea>
       <div class="form-group">
         <label>Gemini 模型</label>
         <select id="cfgGeminiModel">
-          <option value="gemini-2.5-flash">gemini-2.5-flash（推薦，支援多模態視覺）</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（推薦，最新快速多模態）</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash</option>
           <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash（舊版帳號用）</option>
         </select>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:16px;flex-wrap:wrap;gap:8px;">
@@ -390,7 +391,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       sbKey: '',
       studentBase: '',
       geminiKey: '',
-      geminiModel: 'gemini-2.5-flash',
+      geminiModel: 'gemini-3.5-flash-lite',
     };
 
     let sb = null;
@@ -424,6 +425,9 @@ D. 備課、批改與回饋占走所有時間</textarea>
     function loadCfg() {
       try {
         const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+        if (saved.geminiModel === 'gemini-2.5-flash' || saved.geminiModel === 'gemini-2.0-flash') {
+          saved.geminiModel = 'gemini-3.5-flash-lite';
+        }
         cfg = { ...cfg, ...saved };
       } catch (_) {}
       document.getElementById('cfgCourseTitle').value = cfg.courseTitle;

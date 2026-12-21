@@ -137,3 +137,7 @@ begin
   alter publication supabase_realtime add table public.ia_exit_responses;
 exception when duplicate_object then null;
 end $$;
+
+grant usage on schema public to anon, authenticated;
+grant all on all tables in schema public to anon, authenticated;
+notify pgrst, 'reload schema';

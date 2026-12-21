@@ -64,18 +64,27 @@ window.InterActCore = (() => {
         },
       });
     }
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts }] }),
-    });
-    if (!res.ok) {
+    const candidates = [model || 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.0-flash', 'gemini-2.5-flash'];
+    const tried = new Set();
+    let lastErr = '';
+    for (const m of candidates) {
+      if (!m || tried.has(m)) continue;
+      tried.add(m);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      }
       const errText = await res.text();
-      throw new Error(`Gemini API 錯誤 (${res.status}): ${errText.slice(0, 180)}`);
+      lastErr = `Gemini API 錯誤 (${res.status}): ${errText.slice(0, 220)}`;
+      if (res.status !== 404) throw new Error(lastErr);
     }
-    const json = await res.json();
-    return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    throw new Error(lastErr || '找不到可用的 Gemini 模型');
   }
 
   function downloadFile(filename, content, mimeType) {
