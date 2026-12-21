@@ -25,6 +25,7 @@
       <button class="btn btn-sm" onclick="simulateResponses()">⚡ 模擬作答</button>
       <button class="btn btn-sm" onclick="openStudentPreview()">📱 開啟學生端</button>
       <a class="btn btn-sm" href="./guide/index.html" target="_blank">📖 建置教學</a>
+      <button class="btn btn-sm" id="lockTeacherBtn" onclick="lockTeacherScreen()" style="display:none;">🔒 鎖定畫面</button>
       <button class="btn btn-sm btn-primary" onclick="openModal('settingsModal')">⚙️ 系統設定</button>
     </div>
   </header>
@@ -63,9 +64,19 @@
         </div>
         <div id="qrcodeBox" style="display:inline-block;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;"></div>
         <div style="font-size:11.5px;color:var(--text-muted);word-break:break-all;margin-bottom:8px;" id="joinUrlText">設定 Supabase 後產生跨網 QR Code</div>
-        <div style="display:flex;gap:6px;justify-content:center;">
+        <div style="display:flex;gap:6px;justify-content:center;margin-bottom:10px;">
           <button class="btn btn-sm" onclick="copyJoinUrl()">📋 複製連結</button>
           <button class="btn btn-sm" onclick="openModal('rosterModal')">👥 線上名單與分組</button>
+        </div>
+        <div style="border-top:1px dashed var(--border);padding-top:10px;text-align:left;">
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+            <input id="roomPinInput" placeholder="學生進場密碼（選填）" style="flex:1;padding:6px 9px;font-size:12.5px;" />
+            <button class="btn btn-sm btn-primary" onclick="applyRoomPin()">設定</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span id="roomAccessBadge" style="font-size:11.5px;color:var(--text-muted);">🔓 公開掃碼加入</span>
+            <button class="btn btn-sm" id="roomLockToggleBtn" onclick="toggleRoomLock()">🔒 鎖定教室</button>
+          </div>
         </div>
       </div>
 
@@ -372,13 +383,38 @@ D. 備課、批改與回饋占走所有時間</textarea>
           <option value="gemini-2.5-flash">gemini-2.5-flash（舊版帳號用）</option>
         </select>
       </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+      <div class="form-group">
+        <label>🔒 教師端密碼鎖（選填：設定後開啟此網頁需輸入密碼才能進入教師介面）</label>
+        <div style="display:flex;gap:8px;">
+          <input id="cfgTeacherPwd" type="password" placeholder="輸入新密碼（留空則維持目前設定）" style="flex:1;" />
+          <button class="btn btn-sm" onclick="clearTeacherPassword()">移除密碼</button>
+        </div>
+        <div id="teacherPwdStatus" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;"></div>
+      </div>
       <div style="display:flex;justify-content:space-between;margin-top:16px;flex-wrap:wrap;gap:8px;">
-        <button class="btn btn-danger" onclick="startNewSession()">🔄 開啟全新場次</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-danger btn-sm" onclick="startNewSession()">🔄 全新場次</button>
+          <button class="btn btn-danger btn-sm" onclick="wipePublicComputerData()">🧹 公用電腦登出（清除金鑰）</button>
+        </div>
         <div style="display:flex;gap:8px;">
           <button class="btn" onclick="closeModal('settingsModal')">取消</button>
           <button class="btn btn-primary" onclick="saveSettings()">💾 儲存並連線</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Teacher Password Lock Overlay -->
+  <div id="teacherLockOverlay" style="position:fixed;inset:0;background:linear-gradient(135deg,#0f172a,#1e1b4b);z-index:200;display:none;align-items:center;justify-content:center;padding:20px;">
+    <div style="background:#fff;border-radius:18px;padding:28px 26px;max-width:400px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);">
+      <div style="font-size:44px;margin-bottom:8px;">🔒</div>
+      <h2 style="margin-bottom:6px;">InterAct 教師主控台已鎖定</h2>
+      <p style="font-size:13.5px;color:var(--text-muted);margin-bottom:18px;">請輸入教師密碼以解鎖控制介面與設定</p>
+      <input id="unlockPwdInput" type="password" placeholder="請輸入教師密碼..." style="width:100%;margin-bottom:10px;text-align:center;font-size:16px;" onkeydown="if(event.key==='Enter') unlockTeacherScreen()" />
+      <div id="unlockErr" style="color:var(--danger);font-size:13px;min-height:20px;margin-bottom:8px;"></div>
+      <button class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;" onclick="unlockTeacherScreen()">🔓 解鎖進入教室</button>
+      <button class="btn btn-sm" style="margin-top:12px;color:var(--text-muted);border:none;background:none;" onclick="resetForgotPassword()">忘記密碼？（將清除本機所有 API 金鑰後重設）</button>
     </div>
   </div>
 
@@ -393,12 +429,14 @@ D. 備課、批改與回饋占走所有時間</textarea>
       studentBase: '',
       geminiKey: '',
       geminiModel: 'gemini-3.5-flash-lite',
+      teacherPwdHash: '',
     };
 
     let sb = null;
     let realtimeChannel = null;
     let roomCode = C.genRoomCode();
     let sessionCreatedAt = Date.now();
+    let roomAccess = { pin_hash: '', pin_required: false, locked: false };
 
     let students = [];
     let groups = [];
@@ -439,6 +477,111 @@ D. 備課、批改與回饋占走所有時間</textarea>
       document.getElementById('cfgGeminiModel').value = cfg.geminiModel;
       document.getElementById('courseTitleDisplay').textContent = cfg.courseTitle;
       updateBadges();
+      updatePasswordUI();
+    }
+
+    function updatePasswordUI() {
+      const hasPwd = Boolean(cfg.teacherPwdHash);
+      document.getElementById('lockTeacherBtn').style.display = hasPwd ? 'inline-flex' : 'none';
+      document.getElementById('teacherPwdStatus').textContent = hasPwd
+        ? '✅ 目前已啟用教師密碼鎖（開啟分頁時需輸入密碼解鎖）'
+        : '尚未設定教師密碼（可直接開啟教師主控台）';
+    }
+
+    function checkTeacherLockOnStartup() {
+      if (cfg.teacherPwdHash && sessionStorage.getItem('ia_teacher_unlocked') !== cfg.teacherPwdHash) {
+        document.getElementById('teacherLockOverlay').style.display = 'flex';
+        setTimeout(() => document.getElementById('unlockPwdInput').focus(), 100);
+      }
+    }
+
+    function lockTeacherScreen() {
+      if (!cfg.teacherPwdHash) return alert('請先在「⚙️ 系統設定」設定教師端密碼');
+      sessionStorage.removeItem('ia_teacher_unlocked');
+      document.getElementById('unlockPwdInput').value = '';
+      document.getElementById('unlockErr').textContent = '';
+      document.getElementById('teacherLockOverlay').style.display = 'flex';
+    }
+
+    async function unlockTeacherScreen() {
+      const inp = document.getElementById('unlockPwdInput').value;
+      const hash = await C.sha256Hex(inp);
+      if (hash === cfg.teacherPwdHash) {
+        sessionStorage.setItem('ia_teacher_unlocked', cfg.teacherPwdHash);
+        document.getElementById('teacherLockOverlay').style.display = 'none';
+        document.getElementById('unlockPwdInput').value = '';
+        document.getElementById('unlockErr').textContent = '';
+      } else {
+        document.getElementById('unlockErr').textContent = '❌ 密碼錯誤，請再試一次';
+      }
+    }
+
+    function clearTeacherPassword() {
+      if (!cfg.teacherPwdHash) return;
+      if (!confirm('確定要移除教師端密碼鎖嗎？')) return;
+      cfg.teacherPwdHash = '';
+      document.getElementById('cfgTeacherPwd').value = '';
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      sessionStorage.removeItem('ia_teacher_unlocked');
+      updatePasswordUI();
+      alert('已移除教師端密碼鎖');
+    }
+
+    function resetForgotPassword() {
+      if (!confirm('忘記密碼重設將「清除此瀏覽器內所有已存的 Supabase 與 Gemini API 金鑰」，確定要清除並重設嗎？')) return;
+      localStorage.removeItem(CFG_KEY);
+      sessionStorage.removeItem('ia_teacher_unlocked');
+      location.reload();
+    }
+
+    function wipePublicComputerData() {
+      if (!confirm('公用電腦登出將清除此瀏覽器儲存的所有 Supabase 金鑰、Gemini API Key 與教師密碼，確保下位使用者無法使用您的帳號。確定清除嗎？')) return;
+      localStorage.removeItem(CFG_KEY);
+      sessionStorage.removeItem('ia_teacher_unlocked');
+      alert('✅ 已完全清除本機金鑰與設定！');
+      location.reload();
+    }
+
+    function updateRoomAccessUI() {
+      const badge = document.getElementById('roomAccessBadge');
+      const btn = document.getElementById('roomLockToggleBtn');
+      if (roomAccess.locked) {
+        badge.textContent = '🔒 教室已鎖定（禁止新加入）';
+        badge.style.color = '#b91c1c';
+        btn.textContent = '🔓 解除鎖定';
+        btn.className = 'btn btn-sm btn-danger';
+      } else if (roomAccess.pin_required) {
+        badge.textContent = '🔑 已啟用進場密碼保護';
+        badge.style.color = '#4338ca';
+        btn.textContent = '🔒 鎖定教室';
+        btn.className = 'btn btn-sm';
+      } else {
+        badge.textContent = '🔓 公開掃碼加入';
+        badge.style.color = 'var(--text-muted)';
+        btn.textContent = '🔒 鎖定教室';
+        btn.className = 'btn btn-sm';
+      }
+      renderQRCode();
+    }
+
+    async function applyRoomPin() {
+      const pin = document.getElementById('roomPinInput').value.trim();
+      if (pin) {
+        roomAccess.pin_hash = await C.sha256Hex(pin);
+        roomAccess.pin_required = true;
+      } else {
+        roomAccess.pin_hash = '';
+        roomAccess.pin_required = false;
+      }
+      await syncSessionRow();
+      updateRoomAccessUI();
+      alert(pin ? `✅ 已設定本場次學生進場密碼：${pin}` : '✅ 已取消學生進場密碼（恢復公開加入）');
+    }
+
+    async function toggleRoomLock() {
+      roomAccess.locked = !roomAccess.locked;
+      await syncSessionRow();
+      updateRoomAccessUI();
     }
 
     function updateBadges() {
@@ -458,6 +601,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       }
       const norm = C.normalizeSupabaseProject(cfg.sbProject);
       const hashParams = new URLSearchParams({ room: roomCode });
+      if (roomAccess.pin_required) hashParams.set('pin', '1');
       if (norm.projectId && cfg.sbKey) {
         hashParams.set('sb', norm.projectId);
         hashParams.set('key', cfg.sbKey.trim());
@@ -492,7 +636,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
             title: cfg.courseTitle,
             groups,
             danmaku_enabled: danmakuEnabled,
-            timer: timerState,
+            timer: { ...timerState, _access: roomAccess },
           });
           if (error) throw error;
 
@@ -522,15 +666,16 @@ D. 備課、批改與回饋占走所有時間</textarea>
 
     async function syncSessionRow(patch = {}) {
       if (!sb) return;
+      const mergedTimer = { ...(patch.timer || timerState), _access: roomAccess };
       await sb.from('ia_sessions').upsert({
         room_code: roomCode,
         title: cfg.courseTitle,
         active_activity_id: activeActivityId,
         groups,
         danmaku_enabled: danmakuEnabled,
-        timer: timerState,
         exit_ticket: exitTicket,
         ...patch,
+        timer: mergedTimer,
       });
     }
 
@@ -575,8 +720,15 @@ D. 備課、批改與回饋占走所有時間</textarea>
       cfg.studentBase = document.getElementById('cfgStudentBase').value.trim();
       cfg.geminiKey = document.getElementById('cfgGeminiKey').value.trim();
       cfg.geminiModel = document.getElementById('cfgGeminiModel').value;
+      const newPwd = document.getElementById('cfgTeacherPwd').value.trim();
+      if (newPwd) {
+        cfg.teacherPwdHash = await C.sha256Hex(newPwd);
+        sessionStorage.setItem('ia_teacher_unlocked', cfg.teacherPwdHash);
+        document.getElementById('cfgTeacherPwd').value = '';
+      }
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       document.getElementById('courseTitleDisplay').textContent = cfg.courseTitle;
+      updatePasswordUI();
       closeModal('settingsModal');
       await connectSupabaseAndInitSession();
     }
@@ -1202,6 +1354,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
     // Init
     document.getElementById('roomCodeBadge').textContent = roomCode;
     loadCfg();
+    checkTeacherLockOnStartup();
+    updateRoomAccessUI();
     connectSupabaseAndInitSession();
   </script>
 </body>

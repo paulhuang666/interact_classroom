@@ -38,6 +38,10 @@
           <label>您的姓名 / 座號</label>
           <input id="joinNameInput" placeholder="例如：王小明" />
         </div>
+        <div class="form-group" id="joinPinGroup" style="display:none;">
+          <label>🔑 課堂進場密碼（請向老師確認）</label>
+          <input id="joinPinInput" type="password" placeholder="輸入老師公布的課堂密碼..." />
+        </div>
         <button class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;" onclick="joinSession()">🚀 進入互動課堂</button>
         <div id="joinError" style="color:var(--danger);font-size:13px;margin-top:10px;text-align:center;"></div>
       </div>
@@ -95,6 +99,7 @@
       }
 
       if (urlRoom) document.getElementById('joinRoomInput').value = urlRoom;
+      if (params.get('pin') === '1') document.getElementById('joinPinGroup').style.display = 'block';
       const savedName = localStorage.getItem('ia_st_name');
       const savedId = localStorage.getItem('ia_st_id');
       const savedRoom = localStorage.getItem('ia_st_room');
@@ -133,6 +138,30 @@
       if (!existingStudent) {
         const { data } = await sb.from('ia_students').select('*').eq('room_code', code).eq('name', name).maybeSingle();
         existingStudent = data;
+      }
+
+      // Check classroom access control (Lock & Join PIN) for new students
+      const access = (sess.timer && sess.timer._access) ? sess.timer._access : {};
+      if (!existingStudent) {
+        if (access.locked) {
+          errEl.textContent = '🔒 老師已鎖定教室，目前暫停新同學加入！';
+          return;
+        }
+        if (access.pin_required && access.pin_hash) {
+          const pinGroup = document.getElementById('joinPinGroup');
+          pinGroup.style.display = 'block';
+          const enteredPin = document.getElementById('joinPinInput').value.trim();
+          if (!enteredPin) {
+            errEl.textContent = '🔑 本場次已設定密碼，請輸入課堂進場密碼！';
+            document.getElementById('joinPinInput').focus();
+            return;
+          }
+          const enteredHash = await C.sha256Hex(enteredPin);
+          if (enteredHash !== access.pin_hash) {
+            errEl.textContent = '❌ 課堂進場密碼錯誤，請向老師確認！';
+            return;
+          }
+        }
       }
 
       if (existingStudent) {
