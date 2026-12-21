@@ -1,0 +1,8 @@
+# InterAct AI 高互動課堂 - 排除私密金鑰與本地暫存
+data/
+*.env
+.env*
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

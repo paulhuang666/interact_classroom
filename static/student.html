@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>InterAct 學生互動端</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body style="background:#e2e8f0;">
+  <div class="student-shell">
+    <!-- Top Bar -->
+    <div class="student-top">
+      <div>
+        <div style="font-weight:800;font-size:16px;" id="stCourseTitle">InterAct 高互動課堂</div>
+        <div style="font-size:12px;opacity:.88;" id="stIdentity">請加入場次</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="badge" style="background:rgba(255,255,255,.22);color:#fff;" id="stPointsBadge">⭐ 0 分</span>
+      </div>
+    </div>
+
+    <!-- Live Subtitle Banner (Student Side) -->
+    <div id="stSubtitleBox" style="display:none;background:#0f172a;color:#fff;padding:10px 14px;font-size:13.5px;">
+      <div style="color:#94a3b8;font-size:11.5px;" id="stSubOrig"></div>
+      <div style="color:#fde047;font-weight:700;margin-top:2px;" id="stSubTrans"></div>
+    </div>
+
+    <!-- Main Body -->
+    <div class="student-body" id="studentBody">
+      <!-- Join Screen -->
+      <div id="joinScreen" style="padding:24px 8px;">
+        <div style="text-align:center;margin-bottom:22px;">
+          <div style="font-size:46px;">🎓</div>
+          <h2 style="margin-top:8px;">加入 InterAct 課堂</h2>
+          <p style="font-size:13.5px;color:var(--text-muted);margin-top:4px;">輸入場次代碼與姓名，斷線重掃 QR Code 會自動找回您的紀錄</p>
+        </div>
+        <div class="form-group">
+          <label>場次代碼</label>
+          <input id="joinRoomInput" placeholder="例如：A1B2C3" style="text-transform:uppercase;font-weight:700;letter-spacing:2px;" />
+        </div>
+        <div class="form-group">
+          <label>您的姓名 / 座號</label>
+          <input id="joinNameInput" placeholder="例如：王小明" />
+        </div>
+        <button class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;" onclick="joinSession()">🚀 進入互動課堂</button>
+        <div id="joinError" style="color:var(--danger);font-size:13px;margin-top:10px;text-align:center;"></div>
+      </div>
+
+      <!-- Active Classroom Screen -->
+      <div id="activeScreen" style="display:none;">
+        <!-- Picked Toast -->
+        <div id="pickedBanner" style="display:none;background:linear-gradient(135deg,#f59e0b,#ec4899);color:#fff;padding:12px 14px;border-radius:12px;margin-bottom:14px;font-weight:700;text-align:center;">
+          🎉 恭喜！老師抽中你發言囉！
+        </div>
+
+        <!-- Dynamic Activity Area -->
+        <div id="stActivityArea">
+          <div style="text-align:center;padding:40px 16px;color:var(--text-muted);">
+            <div style="font-size:40px;margin-bottom:8px;">👋</div>
+            <h3 style="color:var(--text);margin-bottom:6px;">已成功連線！</h3>
+            <p style="font-size:13.5px;">等待老師發布互動題目... 您也可以隨時使用下方提問欄發送彈幕或問題。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Always-On Danmaku / Q&A Input -->
+    <div id="danmakuFooter" style="display:none;padding:10px 12px;border-top:1px solid var(--border);background:var(--surface-2);">
+      <div style="display:flex;gap:8px;">
+        <input id="stDanmakuInput" placeholder="💬 提出問題或發送課堂彈幕..." style="flex:1;" onkeydown="if(event.key==='Enter') sendDanmaku()" />
+        <button class="btn btn-primary btn-sm" onclick="sendDanmaku()">送出</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let me = null;
+    let roomCode = '';
+    let stState = null;
+    let ws = null;
+    let selectedOption = null;
+    let quizAnswers = {};
+    let pinPoint = null;
+    let exitRating = 5;
+
+    function initStudent() {
+      const params = new URLSearchParams(location.search);
+      const urlRoom = (params.get('room') || '').toUpperCase();
+      if (urlRoom) document.getElementById('joinRoomInput').value = urlRoom;
+
+      const savedName = localStorage.getItem('interact_student_name');
+      const savedId = localStorage.getItem('interact_student_id');
+      const savedRoom = localStorage.getItem('interact_room_code');
+      if (savedName) document.getElementById('joinNameInput').value = savedName;
+
+      // Auto-rejoin if URL room matches saved room
+      if (urlRoom && savedName && savedId && savedRoom === urlRoom) {
+        joinSession(savedId);
+      }
+    }
+
+    async function joinSession(existingId = null) {
+      const code = document.getElementById('joinRoomInput').value.trim().toUpperCase();
+      const name = document.getElementById('joinNameInput').value.trim();
+      const errEl = document.getElementById('joinError');
+      errEl.textContent = '';
+      if (!code || !name) { errEl.textContent = '請輸入場次代碼與姓名'; return; }
+
+      const sid = existingId || (localStorage.getItem('interact_room_code') === code ? localStorage.getItem('interact_student_id') : null);
+      const res = await fetch('/api/student/join', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room_code: code, name, student_id: sid }),
+      });
+      const data = await res.json();
+      if (!res.ok) { errEl.textContent = data.detail || '加入失敗'; return; }
+
+      me = data.student;
+      roomCode = code;
+      localStorage.setItem('interact_student_id', me.id);
+      localStorage.setItem('interact_student_name', me.name);
+      localStorage.setItem('interact_room_code', code);
+
+      document.getElementById('joinScreen').style.display = 'none';
+      document.getElementById('activeScreen').style.display = 'block';
+      document.getElementById('danmakuFooter').style.display = 'block';
+
+      applyStudentState(data.state);
+      connectStudentWS();
+    }
+
+    function connectStudentWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws/student/${me.id}`);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'state_sync') {
+          applyStudentState(msg.data);
+        } else if (msg.type === 'students_updated') {
+          const updated = (msg.data.students || []).find(s => s.id === me.id);
+          if (updated) { me = updated; updateHeaderInfo(msg.data.groups || []); }
+        } else if (msg.type === 'activity_pushed') {
+          stState.active_activity = msg.data;
+          selectedOption = null; quizAnswers = {}; pinPoint = null;
+          renderStudentActivity();
+        } else if (msg.type === 'activity_updated') {
+          if (stState.active_activity && stState.active_activity.id === msg.data.id) {
+            stState.active_activity = msg.data;
+            renderStudentActivity();
+          }
+        } else if (msg.type === 'exit_ticket_pushed') {
+          stState.exit_ticket = msg.data;
+          renderStudentExitTicket();
+        } else if (msg.type === 'student_picked') {
+          const b = document.getElementById('pickedBanner');
+          if (msg.data.id === me.id) {
+            b.style.display = 'block';
+            setTimeout(() => b.style.display = 'none', 8000);
+          }
+        } else if (msg.type === 'transcript_new') {
+          document.getElementById('stSubtitleBox').style.display = 'block';
+          document.getElementById('stSubOrig').textContent = msg.data.original;
+          document.getElementById('stSubTrans').textContent = msg.data.translated;
+          if (msg.data.speak_tts && 'speechSynthesis' in window) {
+            const u = new SpeechSynthesisUtterance(msg.data.translated);
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+          }
+        }
+      };
+      ws.onclose = () => setTimeout(connectStudentWS, 2500);
+    }
+
+    function applyStudentState(st) {
+      stState = st;
+      document.getElementById('stCourseTitle').textContent = st.title;
+      const found = (st.students || []).find(s => s.id === me.id);
+      if (found) me = found;
+      updateHeaderInfo(st.groups || []);
+      if (st.active_activity) renderStudentActivity();
+    }
+
+    function updateHeaderInfo(groups) {
+      const grp = groups.find(g => g.id === me.group_id);
+      document.getElementById('stIdentity').textContent = `${me.name}${grp ? ' ｜ ' + grp.name : ''}`;
+      document.getElementById('stPointsBadge').textContent = `⭐ ${me.points || 0} 分`;
+    }
+
+    function renderStudentActivity() {
+      const act = stState?.active_activity;
+      const area = document.getElementById('stActivityArea');
+      if (!act) return;
+
+      const myResp = (act.responses || []).find(r => r.student_id === me.id);
+      const closed = act.status === 'closed';
+
+      let html = `
+        <div style="margin-bottom:14px;">
+          <span class="badge badge-indigo">${act.type.toUpperCase()}</span>
+          ${closed ? '<span class="badge badge-red" style="margin-left:6px;">已結束作答</span>' : ''}
+          <h3 style="font-size:20px;margin-top:6px;">${esc(act.title)}</h3>
+          ${act.prompt ? `<p style="font-size:13.5px;color:var(--text-muted);margin-top:4px;">${esc(act.prompt)}</p>` : ''}
+        </div>
+      `;
+
+      if (act.type === 'choice') {
+        html += (act.options || []).map((o, i) => `
+          <button class="opt-btn ${selectedOption === i || myResp?.answer === i ? 'selected' : ''}" ${closed ? 'disabled' : ''} onclick="selectOpt(${i})">
+            <span>${esc(o)}</span>
+          </button>
+        `).join('');
+        html += `<button class="btn btn-primary" style="width:100%;padding:12px;margin-top:6px;" ${closed ? 'disabled' : ''} onclick="submitChoice()">${myResp ? '🔄 更新答案' : '✅ 送出選擇'}</button>`;
+      } else if (act.type === 'wordcloud') {
+        html += `
+          <div class="form-group">
+            <input id="wcInput" placeholder="輸入 1~4 個字關鍵詞..." ${closed ? 'disabled' : ''} />
+          </div>
+          <button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitWordCloud()">☁️ 送出關鍵詞到文字雲</button>
+        `;
+      } else if (act.type === 'draw') {
+        html += `
+          <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">👆 直接點擊下方圖片標註你的答案位置：</p>
+          <div class="pinboard-wrap" id="stPinWrap" onclick="placePin(event)" style="cursor:crosshair;width:100%;">
+            ${act.image_data ? `<img src="${act.image_data}" style="width:100%;" />` : `<div style="width:100%;height:260px;background:linear-gradient(135deg,#1e293b,#312e81);color:#fff;display:grid;place-items:center;font-weight:700;">${esc(act.title)}</div>`}
+            ${pinPoint ? `<div class="pin-dot" style="left:${pinPoint.x*100}%;top:${pinPoint.y*100}%;background:#ef4444;"></div>` : ''}
+          </div>
+          <button class="btn btn-primary" style="width:100%;padding:12px;margin-top:12px;" ${closed ? 'disabled' : ''} onclick="submitPin()">📍 送出標註位置</button>
+        `;
+      } else if (act.type === 'photo') {
+        html += `
+          <div class="form-group">
+            <label>📸 拍照或選擇作業圖片</label>
+            <input type="file" id="stPhotoInput" accept="image/*" capture="environment" onchange="previewStudentPhoto(this)" ${closed ? 'disabled' : ''} />
+            <img id="stPhotoPreview" style="max-width:100%;max-height:220px;border-radius:10px;margin-top:8px;display:none;" />
+          </div>
+          <div class="form-group">
+            <input id="stPhotoNote" placeholder="補充說明（選填）" ${closed ? 'disabled' : ''} />
+          </div>
+          <button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitPhoto()">📤 上傳作業並取得 AI 回饋</button>
+          ${myResp?.ai_feedback ? `<div class="ai-box" style="margin-top:14px;"><strong>🤖 AI 即時回饋：</strong><p style="font-size:13.5px;margin-top:4px;">${esc(myResp.ai_feedback)}</p></div>` : ''}
+        `;
+      } else if (act.type === 'quiz') {
+        const qs = act.questions || [];
+        html += qs.map((q, qi) => `
+          <div class="card" style="margin-bottom:12px;">
+            <div style="font-weight:700;margin-bottom:8px;">Q${qi+1}. ${esc(q.prompt)}</div>
+            ${(q.options || []).map((o, oi) => `
+              <button class="opt-btn ${quizAnswers[qi] === oi ? 'selected' : ''}" style="padding:9px 12px;font-size:14px;margin-bottom:6px;" ${closed ? 'disabled' : ''} onclick="selectQuizOpt(${qi}, ${oi})">${esc(o)}</button>
+            `).join('')}
+            ${myResp && q.explanation ? `<div style="font-size:12.5px;color:#059669;margin-top:6px;">💡 解析：${esc(q.explanation)}</div>` : ''}
+          </div>
+        `).join('');
+        html += `<button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitQuiz()">✅ 提交整份測驗</button>`;
+        if (myResp) {
+          html += `<div class="ai-box" style="text-align:center;"><strong>🎉 測驗已提交！得分：${myResp.score ?? 0} / ${myResp.total ?? qs.length}</strong></div>`;
+        }
+      } else {
+        // open-ended
+        html += `
+          ${act.image_data ? `<img src="${act.image_data}" style="width:100%;border-radius:10px;margin-bottom:10px;" />` : ''}
+          <div class="form-group">
+            <textarea id="openAnsInput" rows="4" placeholder="寫下你的想法與理由..." ${closed ? 'disabled' : ''}>${esc(myResp?.text || '')}</textarea>
+          </div>
+          <button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitOpen()">${myResp ? '🔄 更新想法' : '✅ 送出回答'}</button>
+        `;
+      }
+
+      if (myResp && act.type !== 'quiz' && act.type !== 'photo') {
+        html += `<div style="text-align:center;color:var(--success);font-weight:700;font-size:13.5px;margin-top:10px;">✅ 已成功送出！</div>`;
+      }
+
+      area.innerHTML = html;
+    }
+
+    function renderStudentExitTicket() {
+      const et = stState.exit_ticket;
+      if (!et) return;
+      document.getElementById('stActivityArea').innerHTML = `
+        <span class="badge badge-indigo">課後回饋單</span>
+        <h3 style="font-size:20px;margin:8px 0 6px;">✨ ${esc(et.title)}</h3>
+        <p style="font-size:14px;color:var(--text-muted);margin-bottom:16px;">${esc(et.reflection_prompt)}</p>
+        <div style="text-align:center;margin-bottom:14px;">
+          <div style="font-size:13px;font-weight:700;margin-bottom:4px;">給今天這堂課的互動體驗評分：</div>
+          <div id="starRow">
+            ${[1,2,3,4,5].map(s => `<button class="star-btn ${s <= exitRating ? 'active' : ''}" onclick="setExitStar(${s})">★</button>`).join('')}
+          </div>
+        </div>
+        <div class="form-group">
+          <textarea id="exitReflection" rows="4" placeholder="寫下你今天的學習收穫或想問的問題..."></textarea>
+        </div>
+        <button class="btn btn-accent" style="width:100%;padding:12px;" onclick="submitExitTicket()">🌟 送出 Exit Ticket (+2分)</button>
+      `;
+    }
+
+    // ---- Student Submit Handlers ----
+    function selectOpt(i) { selectedOption = i; renderStudentActivity(); }
+    function selectQuizOpt(qi, oi) { quizAnswers[qi] = oi; renderStudentActivity(); }
+    function setExitStar(s) { exitRating = s; renderStudentExitTicket(); }
+
+    function placePin(ev) {
+      const rect = ev.currentTarget.getBoundingClientRect();
+      pinPoint = {
+        x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height)),
+        color: '#ef4444',
+      };
+      renderStudentActivity();
+    }
+
+    function previewStudentPhoto(input) {
+      const f = input.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = (e) => {
+        const img = document.getElementById('stPhotoPreview');
+        img.src = e.target.result;
+        img.style.display = 'block';
+      };
+      r.readAsDataURL(f);
+    }
+
+    async function postResponse(payload) {
+      const res = await fetch('/api/activity/respond', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          activity_id: stState.active_activity.id,
+          student_id: me.id,
+          student_name: me.name,
+          ...payload,
+        }),
+      });
+      if (!res.ok) { const d = await res.json(); alert(d.detail || '送出失敗'); }
+    }
+
+    async function submitChoice() {
+      if (selectedOption === null) { alert('請先點選一個選項'); return; }
+      const txt = stState.active_activity.options[selectedOption] || '';
+      await postResponse({ answer: selectedOption, text: txt });
+    }
+    async function submitOpen() {
+      const t = document.getElementById('openAnsInput').value.trim();
+      if (!t) { alert('請輸入回答內容'); return; }
+      await postResponse({ answer: t, text: t });
+    }
+    async function submitWordCloud() {
+      const inp = document.getElementById('wcInput');
+      const w = inp.value.trim();
+      if (!w) return;
+      await postResponse({ answer: w, text: w });
+      inp.value = '';
+    }
+    async function submitPin() {
+      if (!pinPoint) { alert('請先在圖片上點擊標註位置'); return; }
+      await postResponse({ points_data: [pinPoint], text: '已標註位置' });
+    }
+    async function submitPhoto() {
+      const img = document.getElementById('stPhotoPreview');
+      if (img.style.display === 'none' || !img.src) { alert('請先拍照或選擇圖片'); return; }
+      const note = document.getElementById('stPhotoNote').value.trim();
+      await postResponse({ image_data: img.src, text: note || '已上傳作業照片' });
+    }
+    async function submitQuiz() {
+      const qs = stState.active_activity.questions || [];
+      const arr = qs.map((_, i) => quizAnswers[i] ?? -1);
+      await postResponse({ answer: arr });
+    }
+    async function submitExitTicket() {
+      const reflection = document.getElementById('exitReflection').value.trim();
+      await fetch('/api/exit-ticket/submit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ student_id: me.id, student_name: me.name, rating: exitRating, reflection }),
+      });
+      document.getElementById('stActivityArea').innerHTML = `<div style="text-align:center;padding:40px 16px;">
+        <div style="font-size:48px;">🌟</div>
+        <h3 style="margin-top:8px;">感謝回饋！Exit Ticket 已送出</h3>
+        <p style="color:var(--text-muted);font-size:13.5px;margin-top:6px;">已為你加上 2 分課堂積分！</p>
+      </div>`;
+    }
+
+    async function sendDanmaku() {
+      const inp = document.getElementById('stDanmakuInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      await fetch('/api/danmaku', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ student_id: me.id, student_name: me.name, text: txt }),
+      });
+      inp.value = '';
+    }
+
+    function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+    initStudent();
+  </script>
+</body>
+</html>

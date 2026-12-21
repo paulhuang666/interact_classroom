@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InterAct AI 高互動課堂 - 教師主控台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo">IA</div>
+      <div>
+        <span id="courseTitleDisplay">AI 高互動 InterAct 課堂</span>
+        <span class="badge badge-indigo" style="margin-left:8px;">場次：<span id="roomCodeBadge">------</span></span>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span id="aiStatusBadge" class="badge badge-amber">離線示範 AI</span>
+      <button class="btn btn-sm" onclick="spawnDemoStudents()">+ 模擬學生</button>
+      <button class="btn btn-sm" onclick="simulateResponses()">⚡ 模擬作答</button>
+      <button class="btn btn-sm" onclick="openStudentPreview()">📱 開啟學生端</button>
+      <button class="btn btn-sm" onclick="openModal('settingsModal')">⚙️ 系統設定</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="teacher-layout">
+    <!-- Left: Interactive Presentation Stage -->
+    <section class="stage-panel">
+      <div class="danmaku-layer" id="danmakuLayer"></div>
+
+      <div class="stage-body" id="stageBody">
+        <div style="text-align:center;padding:60px 20px;max-width:640px;margin:0 auto;">
+          <div style="font-size:52px;margin-bottom:12px;">🎯</div>
+          <h2 style="font-size:26px;margin-bottom:10px;">歡迎來到 InterAct AI 高互動課堂</h2>
+          <p style="color:var(--text-muted);margin-bottom:24px;">
+            讓每個學生留下思考證據！請學生掃描右側 QR Code 加入場次，或點擊上方「+ 模擬學生」立即體驗所有互動與 AI 分析功能。
+          </p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="openModal('textPollModal')">📝 立即文字派題</button>
+            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 截圖 / 教材出題</button>
+            <button class="btn" onclick="launchWordCloudPrompt()">☁️ 發起即時文字雲</button>
+            <button class="btn" onclick="openCameraModal()">📷 全班相機 AI 辨識</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Subtitles Bar -->
+      <div class="subtitle-bar" id="subtitleBar" style="display:none;">
+        <div class="subtitle-orig" id="subOrig">等待語音輸入中...</div>
+        <div class="subtitle-trans" id="subTrans">Live Translated Caption</div>
+      </div>
+    </section>
+
+    <!-- Right: InterAct Floating Control Panel -->
+    <aside class="control-sidebar">
+      <!-- QR Code Join Card -->
+      <div class="card" style="text-align:center;">
+        <div class="card-title">
+          <span>📲 加入場次</span>
+          <span class="badge badge-green">線上 <span id="onlineCount">0</span> / <span id="totalCount">0</span> 人</span>
+        </div>
+        <div id="qrcodeBox" style="display:inline-block;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;"></div>
+        <div style="font-size:12px;color:var(--text-muted);word-break:break-all;margin-bottom:8px;" id="joinUrlText">載入中...</div>
+        <div style="display:flex;gap:6px;justify-content:center;">
+          <button class="btn btn-sm" onclick="copyJoinUrl()">📋 複製連結</button>
+          <button class="btn btn-sm" onclick="openModal('rosterModal')">👥 線上名單與分組</button>
+        </div>
+      </div>
+
+      <!-- 4 Core Classroom Activities -->
+      <div class="card">
+        <div class="card-title"><span>🚀 課堂活動</span></div>
+        <div class="action-grid">
+          <button class="action-tile" onclick="openModal('aiQuizModal')">
+            <span class="ico">🖼️</span><span>截圖 / AI 出題</span>
+          </button>
+          <button class="action-tile" onclick="openModal('textPollModal')">
+            <span class="ico">📝</span><span>文字派題 / 畫板</span>
+          </button>
+          <button class="action-tile" onclick="launchWordCloudPrompt()">
+            <span class="ico">☁️</span><span>即時文字雲</span>
+          </button>
+          <button class="action-tile" onclick="openCameraModal()">
+            <span class="ico">📷</span><span>全班相機辨識</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Classroom Tools -->
+      <div class="card">
+        <div class="card-title"><span>🧰 課堂工具與語言輔助</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="btn btn-sm" onclick="pickRandomStudent()">🎲 星空抽籤</button>
+          <button class="btn btn-sm" onclick="toggleTimerWidget()">⏱️ 計時器</button>
+          <button class="btn btn-sm" onclick="openModal('subtitleModal')">🎙️ 字幕 / 口譯</button>
+          <button class="btn btn-sm" id="danmakuToggleBtn" onclick="toggleDanmaku()">💬 彈幕：開</button>
+        </div>
+      </div>
+
+      <!-- Post-Class AI Summary -->
+      <div class="card">
+        <div class="card-title"><span>📊 課後整理</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-accent" onclick="generateExitTicket()">✨ AI 生成 Exit Ticket</button>
+          <button class="btn btn-danger" onclick="generateSessionReport()">📑 下課並產生報告</button>
+        </div>
+      </div>
+
+      <!-- History List -->
+      <div class="card">
+        <div class="card-title">
+          <span>🗂️ 歷史題目</span>
+          <span id="historyCount" style="font-size:12px;">0 題</span>
+        </div>
+        <div id="historyList" style="display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;">
+          <div style="font-size:12.5px;color:var(--text-muted);text-align:center;padding:8px;">尚無題目紀錄</div>
+        </div>
+      </div>
+
+      <!-- Live Danmaku Inbox -->
+      <div class="card">
+        <div class="card-title"><span>💬 最新提問牆</span></div>
+        <div id="danmakuList" style="display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto;font-size:12.5px;">
+          <div style="color:var(--text-muted);text-align:center;">尚無學生提問</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Floating Classroom Timer -->
+  <div class="timer-float" id="timerFloat">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="font-size:14px;">⏱️ 課堂計時器</strong>
+      <button class="btn btn-sm" style="background:#1e293b;color:#fff;border:none;" onclick="toggleTimerWidget()">✕</button>
+    </div>
+    <div class="timer-clock" id="timerDisplay">05:00</div>
+    <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;">
+      <button class="btn btn-sm" onclick="setTimerPreset(180)">3分</button>
+      <button class="btn btn-sm" onclick="setTimerPreset(300)">5分</button>
+      <button class="btn btn-sm" onclick="setTimerPreset(600)">10分</button>
+      <button class="btn btn-sm" onclick="setTimerPreset(720)">12分</button>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="startTimer()">▶ 開始</button>
+      <button class="btn" style="flex:1;" onclick="stopTimer()">⏸ 暫停</button>
+    </div>
+  </div>
+
+  <!-- Starry Random Picker Overlay -->
+  <div class="starry-overlay" id="pickerOverlay">
+    <div style="font-size:18px;color:#94a3b8;letter-spacing:3px;">✨ 隨機抽籤 ✨</div>
+    <div style="font-size:20px;margin-top:8px;color:#c7d2fe;">抽中的是</div>
+    <div class="picker-name" id="pickerWinnerName">...</div>
+    <div style="display:flex;gap:12px;margin-top:16px;">
+      <button class="btn btn-accent" onclick="awardPickedStudent()">⭐ 加 1 分並關閉</button>
+      <button class="btn" onclick="pickRandomStudent()">🎲 再抽一位</button>
+      <button class="btn" onclick="closePicker()">關閉</button>
+    </div>
+  </div>
+
+  <!-- MODAL 1: Text / Choice / Draw / Photo Activity -->
+  <div class="modal-backdrop" id="textPollModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>📝 建立課堂互動題目</h3>
+        <button class="btn btn-sm" onclick="closeModal('textPollModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>題型</label>
+        <select id="pollType" onchange="onPollTypeChange()">
+          <option value="choice">快速選擇題 / 投票 (A/B/C/D)</option>
+          <option value="open">簡答題 / 開放討論板（支援 AI 即時摘要）</option>
+          <option value="draw">圖片標註 / 互動畫板（學生在圖片上點擊標註）</option>
+          <option value="photo">作業拍照上傳（學生拍照上傳 + AI 批改回饋）</option>
+          <option value="wordcloud">即時文字雲</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>題目標題 / 提問內容</label>
+        <input id="pollTitle" placeholder="例如：上完一堂課，您最常覺得哪件事沒做到？" />
+      </div>
+      <div class="form-group">
+        <label>補充說明（選填）</label>
+        <textarea id="pollPrompt" rows="2" placeholder="給學生的作答提示..."></textarea>
+      </div>
+      <div class="form-group" id="pollOptionsGroup">
+        <label>選項（每行一個選項）</label>
+        <textarea id="pollOptions" rows="4">A. 一堂課下來，只有少數人說話
+B. 程度落差大，難以照顧每個人
+C. 題目出了很多，仍不知道誰沒學會
+D. 備課、批改與回饋占走所有時間</textarea>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;">
+          <label style="margin:0;">標準答案（選填）：</label>
+          <select id="pollCorrect" style="width:auto;">
+            <option value="">無標準答案（投票）</option>
+            <option value="0">第 1 項 (A)</option>
+            <option value="1">第 2 項 (B)</option>
+            <option value="2">第 3 項 (C)</option>
+            <option value="3">第 4 項 (D)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group" id="pollImageGroup" style="display:none;">
+        <label>上傳底圖（投影片截圖 / 題目圖片，支援直接 Ctrl+V 貼上）</label>
+        <input type="file" id="pollImageInput" accept="image/*" onchange="previewImageFile(this, 'pollImagePreview')" />
+        <img id="pollImagePreview" style="max-width:100%;max-height:180px;margin-top:8px;border-radius:8px;display:none;" />
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn" onclick="closeModal('textPollModal')">取消</button>
+        <button class="btn btn-primary" onclick="submitCreatePoll()">🚀 立即發布給全班</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: AI Screenshot / Material Quiz Generator -->
+  <div class="modal-backdrop" id="aiQuizModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>✨ 截圖 / 教材 AI 自動出題</h3>
+        <button class="btn btn-sm" onclick="closeModal('aiQuizModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>貼上課文 / 教材內容（或上傳課本/投影片截圖）</label>
+        <textarea id="aiMaterialText" rows="4" placeholder="貼上英文閱讀文章、課文段落、或任何教學重點..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>上傳教材 / 投影片截圖（選填，支援 Gemini 多模態看圖出題）</label>
+        <input type="file" id="aiImageInput" accept="image/*" onchange="previewImageFile(this, 'aiImagePreview')" />
+        <img id="aiImagePreview" style="max-width:100%;max-height:180px;margin-top:8px;border-radius:8px;display:none;" />
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="form-group">
+        <div>
+          <label>出題數量</label>
+          <select id="aiNumQ">
+            <option value="2">2 題</option>
+            <option value="3" selected>3 題</option>
+            <option value="5">5 題</option>
+          </select>
+        </div>
+        <div>
+          <label>出題類型</label>
+          <select id="aiQType">
+            <option value="choice">閱讀理解選擇題</option>
+            <option value="open">高層次思考簡答題</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-accent" style="width:100%;margin-bottom:12px;" id="aiGenBtn" onclick="runAIGenerateQuiz()">✨ 呼叫 AI 自動生成題組</button>
+      <div id="aiQuizPreviewBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;">
+        <div style="font-weight:700;margin-bottom:8px;" id="aiGenTitle"></div>
+        <div id="aiGenQuestions" style="font-size:13.5px;display:flex;flex-direction:column;gap:8px;"></div>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px;" onclick="pushGeneratedQuiz()">🚀 發布這份 AI 題組給全班</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Full-Class Camera Vision AI -->
+  <div class="modal-backdrop" id="cameraModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>📷 全班相機 AI 作答辨識</h3>
+        <button class="btn btn-sm" onclick="closeCameraModal()">✕</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
+        拍照送出一幀給 AI 分析；不儲存照片、不做人臉辨識，讓學生免持載具也能即時全班互動！
+      </p>
+      <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:16px;">
+        <div>
+          <video id="camVideo" autoplay playsinline style="width:100%;border-radius:12px;background:#0f172a;aspect-ratio:16/10;object-fit:cover;"></video>
+          <canvas id="camCanvas" style="display:none;"></canvas>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button class="btn btn-primary" style="flex:1;" onclick="captureAndAnalyzeCamera()">📸 拍照並交由 AI 辨識</button>
+            <button class="btn" onclick="startCamera()">🔄 重啟鏡頭</button>
+          </div>
+        </div>
+        <div>
+          <div class="form-group">
+            <label>辨識模式（完整對應 InterAct 10 種模式）</label>
+            <select id="camMode">
+              <option value="tf">是非題：大圈圈 / 大叉叉</option>
+              <option value="paper">大舉報回答題：A4 白紙文字</option>
+              <option value="fingers">選擇題：手指數量</option>
+              <option value="understand">理解度投票</option>
+              <option value="confidence">信心投票</option>
+              <option value="hands">舉手統計</option>
+              <option value="stand">站立 / 坐下</option>
+              <option value="leftright">左右動作</option>
+              <option value="action">體育 / 動作模仿 (AI 判斷)</option>
+              <option value="custom">其他 / 自訂 (AI 判斷)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>自訂判斷提示（選填）</label>
+            <input id="camCustomPrompt" placeholder="例如：計算畫面中比讚的人數" />
+          </div>
+          <div id="camResultBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;display:none;">
+            <div style="font-weight:700;margin-bottom:8px;">請確認統計，再派送給全班</div>
+            <div id="camCountsInputs" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;"></div>
+            <div id="camDesc" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
+            <button class="btn btn-primary" style="width:100%;" onclick="publishCameraResult()">📊 發布統計至大螢幕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Roster & Groups -->
+  <div class="modal-backdrop" id="rosterModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>👥 線上名單與分組管理</h3>
+        <button class="btn btn-sm" onclick="closeModal('rosterModal')">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:16px;">
+        <div style="background:var(--surface-2);padding:14px;border-radius:12px;">
+          <h4 style="margin-bottom:10px;">自動 / 手動分組</h4>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input type="number" id="groupCountInput" value="3" min="2" max="12" style="width:72px;" />
+            <button class="btn btn-primary btn-sm" onclick="createFunGroups()">🎲 產生趣味組名</button>
+            <button class="btn btn-accent btn-sm" onclick="randomAssignGroups()">🔀 隨機分組</button>
+          </div>
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <input id="customGroupName" placeholder="自行輸入新組名..." />
+            <button class="btn btn-sm" onclick="addCustomGroup()">+ 新增</button>
+          </div>
+          <div id="groupsListBox" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div>
+          <h4 style="margin-bottom:10px;">學生名單與積分</h4>
+          <div style="max-height:360px;overflow-y:auto;">
+            <table class="data-table">
+              <thead><tr><th>狀態</th><th>姓名</th><th>組別</th><th>積分</th><th>加分</th></tr></thead>
+              <tbody id="rosterTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Live Subtitles & Interpretation -->
+  <div class="modal-backdrop" id="subtitleModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🎙️ 課堂語錄、字幕與即時口譯語音</h3>
+        <button class="btn btn-sm" onclick="closeModal('subtitleModal')">✕</button>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">
+        開啟瀏覽器語音辨識即時轉錄上課內容，支援自動翻譯多語字幕並同步推播給學生端（EMI / 雙語課堂必備）！
+      </p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="form-group">
+        <div>
+          <label>講說語言</label>
+          <select id="speechLang">
+            <option value="zh-TW">繁體中文 (zh-TW)</option>
+            <option value="en-US">English (en-US)</option>
+          </select>
+        </div>
+        <div>
+          <label>目標字幕 / 口譯語言</label>
+          <select id="targetSubLang">
+            <option value="English">English</option>
+            <option value="日本語">日本語</option>
+            <option value="Tiếng Việt">Tiếng Việt</option>
+            <option value="Bahasa Indonesia">Bahasa Indonesia</option>
+            <option value="한국어">한국어</option>
+            <option value="Français">Français</option>
+            <option value="Español">Español</option>
+            <option value="zh-TW">同原文（不翻譯）</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label><input type="checkbox" id="subTtsCheck" style="width:auto;margin-right:6px;" /> 同步送出學生端即時口譯語音 (TTS)</label>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button class="btn btn-primary" id="micToggleBtn" onclick="toggleSpeechRecognition()">🎙️ 開始即時收音字幕</button>
+        <button class="btn" onclick="hideSubtitleBar()">隱藏字幕列</button>
+      </div>
+      <div class="form-group">
+        <label>或手動輸入一句測試字幕翻譯：</label>
+        <div style="display:flex;gap:6px;">
+          <input id="manualSubInput" placeholder="輸入中文句子，例如：請大家先思考三分鐘再討論" />
+          <button class="btn btn-accent" onclick="sendManualTranscript()">送出翻譯</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: Session Report -->
+  <div class="modal-backdrop" id="reportModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>📑 INTERACT SESSION REPORT 課堂互動報告</h3>
+        <button class="btn btn-sm" onclick="closeModal('reportModal')">✕</button>
+      </div>
+      <div id="reportLoading" style="text-align:center;padding:50px 20px;display:none;">
+        <div style="font-size:36px;margin-bottom:10px;">🤖</div>
+        <h3>AI 正在分析整節課...</h3>
+        <p style="color:var(--text-muted);font-size:13.5px;margin-top:6px;">
+          整合語音逐字稿、文字訊息、題目、作答、彈幕與參與度數據
+        </p>
+      </div>
+      <div id="reportContent" style="display:none;">
+        <div class="kpi-grid" id="reportKpiGrid"></div>
+        <div class="ai-box" style="margin-top:0;margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong>🤖 AI 課堂總評</strong>
+            <span class="badge badge-green" id="reportEngBadge">互動程度：高</span>
+          </div>
+          <p id="reportAiSummary" style="font-size:14.5px;line-height:1.7;margin-bottom:10px;"></p>
+          <strong style="font-size:13.5px;">💡 教學延伸建議：</strong>
+          <ul id="reportRecs" style="margin:6px 0 0 20px;font-size:13.5px;"></ul>
+        </div>
+        <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+          <a class="btn btn-primary" href="/api/report/export-html" target="_blank">🖨️ 開啟可列印 HTML / PDF 報告</a>
+          <a class="btn btn-success" href="/api/report/export-csv">📥 匯出 Excel / CSV 作答明細</a>
+        </div>
+        <h4 style="margin-bottom:8px;">學生參與明細</h4>
+        <div style="max-height:240px;overflow-y:auto;">
+          <table class="data-table">
+            <thead><tr><th>姓名</th><th>組別</th><th>積分</th><th>作答</th><th>彈幕</th><th>Exit Ticket</th><th>總互動</th></tr></thead>
+            <tbody id="reportStudentTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: System Settings -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>⚙️ 系統設定</h3>
+        <button class="btn btn-sm" onclick="closeModal('settingsModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>課程名稱</label>
+        <input id="cfgCourseTitle" placeholder="AI 高互動 InterAct 課堂" />
+      </div>
+      <div class="form-group">
+        <label>Gemini API Key（填入後即啟用真實 AI 出題、看圖辨識、作答摘要、翻譯與課堂報告）</label>
+        <input id="cfgApiKey" type="password" placeholder="AIzaSy..." />
+      </div>
+      <div class="form-group">
+        <label>Gemini 模型</label>
+        <select id="cfgModel">
+          <option value="gemini-2.5-flash">gemini-2.5-flash（推薦，快速支援多模態視覺）</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro（深度分析）</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:16px;">
+        <button class="btn btn-danger" onclick="resetClassroomSession()">🔄 開啟全新場次（重設代碼）</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" onclick="closeModal('settingsModal')">取消</button>
+          <button class="btn btn-primary" onclick="saveSettings()">💾 儲存設定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let appState = null;
+    let joinUrl = '';
+    let localJoinUrl = '';
+    let ws = null;
+    let revealAnswer = false;
+    let generatedQuizData = null;
+    let lastPickedStudent = null;
+    let camStream = null;
+    let lastCamAnalysis = null;
+    let timerInterval = null;
+    let speechRec = null;
+    let isListening = false;
+
+    async function init() {
+      const res = await fetch('/api/info');
+      const info = await res.json();
+      joinUrl = info.join_url;
+      localJoinUrl = info.local_join_url;
+      document.getElementById('courseTitleDisplay').textContent = info.course_title;
+      document.getElementById('cfgCourseTitle').value = info.course_title;
+      document.getElementById('cfgModel').value = info.gemini_model || 'gemini-2.5-flash';
+      updateAiBadge(info.has_api_key);
+      applyState(info.state);
+      renderQRCode(joinUrl);
+      connectWS();
+    }
+
+    function updateAiBadge(hasKey) {
+      const b = document.getElementById('aiStatusBadge');
+      if (hasKey) {
+        b.className = 'badge badge-green';
+        b.textContent = '✨ Gemini AI 已連線';
+      } else {
+        b.className = 'badge badge-amber';
+        b.textContent = '離線示範 AI（可設定 Key）';
+      }
+    }
+
+    function renderQRCode(url) {
+      const box = document.getElementById('qrcodeBox');
+      box.innerHTML = '';
+      document.getElementById('joinUrlText').textContent = url;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(box, { text: url, width: 136, height: 136, colorDark: '#0f172a', colorLight: '#ffffff' });
+      } else {
+        box.innerHTML = `<div style="padding:12px;font-weight:800;font-size:20px;">${appState?.room_code || ''}</div>`;
+      }
+    }
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws/teacher`);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'state_sync') {
+          applyState(msg.data);
+        } else if (msg.type === 'students_updated') {
+          appState.online_count = msg.data.online_count;
+          appState.total_students = msg.data.total_students;
+          appState.students = msg.data.students;
+          appState.groups = msg.data.groups;
+          renderRoster();
+        } else if (msg.type === 'activity_pushed') {
+          appState.active_activity = msg.data;
+          appState.active_activity_id = msg.data.id;
+          appState.activities = msg.activities || appState.activities;
+          revealAnswer = false;
+          renderHistory();
+          renderStage();
+        } else if (msg.type === 'activity_updated') {
+          if (appState.active_activity && appState.active_activity.id === msg.data.id) {
+            appState.active_activity = msg.data;
+          }
+          appState.activities = appState.activities.map(a => a.id === msg.data.id ? msg.data : a);
+          renderHistory();
+          renderStage();
+        } else if (msg.type === 'danmaku_new') {
+          appState.danmaku.push(msg.data);
+          renderDanmakuList();
+          if (appState.danmaku_enabled) spawnDanmakuBubble(msg.data);
+        } else if (msg.type === 'danmaku_toggle') {
+          appState.danmaku_enabled = msg.enabled;
+          document.getElementById('danmakuToggleBtn').textContent = `💬 彈幕：${msg.enabled ? '開' : '關'}`;
+        } else if (msg.type === 'exit_ticket_pushed' || msg.type === 'exit_ticket_updated') {
+          appState.exit_ticket = msg.data;
+          renderExitTicketStage();
+        } else if (msg.type === 'camera_poll_published') {
+          appState.camera_polls.push(msg.data);
+          renderCameraPollStage(msg.data);
+        } else if (msg.type === 'transcript_new') {
+          document.getElementById('subtitleBar').style.display = 'block';
+          document.getElementById('subOrig').textContent = msg.data.original;
+          document.getElementById('subTrans').textContent = msg.data.translated;
+        } else if (msg.type === 'timer_updated') {
+          appState.timer = msg.data;
+          syncTimerUI();
+        }
+      };
+      ws.onclose = () => setTimeout(connectWS, 2000);
+    }
+
+    function applyState(st) {
+      appState = st;
+      document.getElementById('courseTitleDisplay').textContent = st.title;
+      document.getElementById('roomCodeBadge').textContent = st.room_code;
+      document.getElementById('danmakuToggleBtn').textContent = `💬 彈幕：${st.danmaku_enabled ? '開' : '關'}`;
+      renderRoster();
+      renderHistory();
+      renderDanmakuList();
+      if (st.active_activity) renderStage();
+    }
+
+    function renderRoster() {
+      if (!appState) return;
+      document.getElementById('onlineCount').textContent = appState.online_count;
+      document.getElementById('totalCount').textContent = appState.total_students;
+
+      const gBox = document.getElementById('groupsListBox');
+      gBox.innerHTML = (appState.groups || []).map(g => {
+        const cnt = appState.students.filter(s => s.group_id === g.id).length;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;background:#fff;padding:7px 10px;border-radius:8px;border-left:4px solid ${g.color};">
+          <span><strong>${esc(g.name)}</strong> (${cnt}人)</span>
+          <button class="btn btn-sm" onclick="addPoints(null, '${g.id}', 1)">+1分</button>
+        </div>`;
+      }).join('') || '<div style="font-size:12.5px;color:var(--text-muted);">尚未建立分組</div>';
+
+      const tbody = document.getElementById('rosterTableBody');
+      tbody.innerHTML = (appState.students || []).map(s => {
+        const opts = `<option value="">未分組</option>` + (appState.groups || []).map(g =>
+          `<option value="${g.id}" ${s.group_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`
+        ).join('');
+        return `<tr>
+          <td>${s.online ? '🟢' : '⚪'}</td>
+          <td><strong>${esc(s.name)}</strong></td>
+          <td><select style="padding:4px 6px;font-size:12px;" onchange="assignGroup('${s.id}', this.value)">${opts}</select></td>
+          <td><strong>${s.points || 0}</strong></td>
+          <td><button class="btn btn-sm" onclick="addPoints('${s.id}', null, 1)">+1</button></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">尚無學生加入</td></tr>';
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      const acts = appState.activities || [];
+      document.getElementById('historyCount').textContent = `${acts.length} 題`;
+      if (!acts.length) {
+        list.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);text-align:center;padding:8px;">尚無題目紀錄</div>';
+        return;
+      }
+      list.innerHTML = acts.slice().reverse().map(a => {
+        const active = a.id === appState.active_activity_id;
+        return `<button class="btn btn-sm" style="justify-content:space-between;width:100%;${active ? 'background:var(--primary-soft);border-color:var(--primary);color:var(--primary);' : ''}" onclick="selectActivity('${a.id}')">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;">${esc(a.title)}</span>
+          <span class="badge badge-indigo">${(a.responses || []).length}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function renderDanmakuList() {
+      const box = document.getElementById('danmakuList');
+      const items = (appState.danmaku || []).slice(-15).reverse();
+      if (!items.length) {
+        box.innerHTML = '<div style="color:var(--text-muted);text-align:center;">尚無學生提問</div>';
+        return;
+      }
+      box.innerHTML = items.map(d => `<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;">
+        <strong style="color:var(--primary);">${esc(d.student_name)}：</strong>${esc(d.text)}
+      </div>`).join('');
+    }
+
+    function spawnDanmakuBubble(d) {
+      const layer = document.getElementById('danmakuLayer');
+      const el = document.createElement('div');
+      el.className = 'danmaku-bubble';
+      el.style.top = (Math.floor(Math.random() * 4) * 34 + 6) + 'px';
+      el.textContent = `${d.student_name}：${d.text}`;
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 11500);
+    }
+
+    // ---- Main Stage Rendering ----
+    function renderStage() {
+      const act = appState.active_activity;
+      if (!act) return;
+      const stage = document.getElementById('stageBody');
+      const resps = act.responses || [];
+      const totalSt = Math.max(1, appState.total_students || 1);
+      const rate = Math.round((resps.length / totalSt) * 100);
+
+      let headerHtml = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+          <div>
+            <span class="badge badge-indigo" style="margin-bottom:6px;">${typeLabel(act.type)}</span>
+            <span class="badge ${act.status === 'open' ? 'badge-green' : 'badge-red'}" style="margin-left:6px;">${act.status === 'open' ? '作答進行中' : '已結束作答'}</span>
+            <h2 style="font-size:24px;margin-top:4px;">${esc(act.title)}</h2>
+            ${act.prompt ? `<p style="color:var(--text-muted);margin-top:4px;">${esc(act.prompt)}</p>` : ''}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-amber" style="font-size:13px;padding:6px 12px;">作答 ${resps.length} 人 (${rate}%)</span>
+            ${act.type === 'choice' && act.correct_index !== null && act.correct_index !== undefined ? `<button class="btn btn-sm" onclick="toggleRevealAnswer()">${revealAnswer ? '🙈 隱藏正解' : '✅ 公布正解'}</button>` : ''}
+            <button class="btn btn-accent btn-sm" onclick="analyzeCurrentActivity()">✨ AI 即時分析</button>
+            <button class="btn btn-sm" onclick="toggleActivityStatus('${act.id}')">${act.status === 'open' ? '⏹ 結束作答' : '▶ 重新開放'}</button>
+          </div>
+        </div>
+      `;
+
+      let contentHtml = '';
+      if (act.type === 'choice') {
+        const opts = act.options || [];
+        const counts = opts.map((_, i) => resps.filter(r => r.answer === i).length);
+        const total = Math.max(1, resps.length);
+        contentHtml = `<div style="margin-top:16px;">` + opts.map((o, i) => {
+          const pct = Math.round((counts[i] / total) * 100);
+          const isCorrect = revealAnswer && act.correct_index === i;
+          return `<div class="bar-row">
+            <div class="bar-header">
+              <span>${isCorrect ? '✅ ' : ''}${esc(o)}</span>
+              <span>${counts[i]} 票 (${pct}%)</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill ${isCorrect ? 'correct' : ''}" style="width:${Math.max(pct, counts[i] ? 6 : 0)}%">${pct > 8 ? pct + '%' : ''}</div></div>
+          </div>`;
+        }).join('') + `</div>`;
+      } else if (act.type === 'wordcloud') {
+        const freq = {};
+        resps.forEach(r => {
+          const w = (r.text || r.answer || '').trim();
+          if (w) freq[w] = (freq[w] || 0) + 1;
+        });
+        const entries = Object.entries(freq).sort((a, b) => b[1] - a[1]);
+        const palette = ['#818cf8', '#f472b6', '#34d399', '#fbbf24', '#60a5fa', '#c084fc', '#fb7185', '#2dd4bf'];
+        contentHtml = `<div class="wordcloud-stage">` + (entries.length ? entries.map(([w, c], idx) => {
+          const sz = Math.min(62, 18 + c * 10);
+          return `<span class="wc-word" style="font-size:${sz}px;color:${palette[idx % palette.length]}">${esc(w)} <sup style="font-size:12px;opacity:.7;">${c}</sup></span>`;
+        }).join('') : '<div style="color:#94a3b8;">等待學生送出關鍵詞...</div>') + `</div>`;
+      } else if (act.type === 'draw') {
+        const pins = [];
+        resps.forEach(r => {
+          (r.points_data || []).forEach(p => pins.push({ ...p, name: r.student_name }));
+        });
+        contentHtml = `<div style="text-align:center;">
+          <div class="pinboard-wrap">
+            ${act.image_data ? `<img src="${act.image_data}" />` : `<div style="width:640px;height:360px;background:linear-gradient(135deg,#1e293b,#312e81);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:700;">${esc(act.title)}</div>`}
+            ${pins.map(p => `<div class="pin-dot" style="left:${p.x*100}%;top:${p.y*100}%;background:${p.color || '#ef4444'};"><span>${esc(p.name)}</span></div>`).join('')}
+          </div>
+          <div style="font-size:12.5px;color:var(--text-muted);margin-top:8px;">共收到 ${pins.length} 個學生標註點</div>
+        </div>`;
+      } else if (act.type === 'photo') {
+        contentHtml = `<div class="response-grid">` + (resps.length ? resps.map(r => `
+          <div class="response-card">
+            <div class="author">📸 ${esc(r.student_name)}</div>
+            ${r.image_data ? `<img src="${r.image_data}" style="width:100%;border-radius:8px;max-height:180px;object-fit:cover;margin:6px 0;" />` : ''}
+            ${r.text ? `<div style="font-size:13px;margin-bottom:6px;">${esc(r.text)}</div>` : ''}
+            ${r.ai_feedback ? `<div style="background:#eef2ff;padding:8px;border-radius:8px;font-size:12.5px;color:#312e81;"><strong>🤖 AI 回饋：</strong>${esc(r.ai_feedback)}</div>` : ''}
+          </div>`).join('') : '<div style="color:var(--text-muted);">等待學生拍照上傳作業...</div>') + `</div>`;
+      } else if (act.type === 'quiz') {
+        const qs = act.questions || [];
+        contentHtml = `<div style="display:grid;grid-template-columns:1.2fr 1fr;gap:16px;">
+          <div>${qs.map((q, qi) => {
+            const correctCnt = resps.filter(r => Array.isArray(r.answer) && r.answer[qi] === q.correct_index).length;
+            const pct = resps.length ? Math.round(correctCnt / resps.length * 100) : 0;
+            return `<div class="response-card" style="margin-bottom:10px;">
+              <div style="font-weight:700;margin-bottom:4px;">Q${qi+1}. ${esc(q.prompt)}</div>
+              <div style="font-size:12.5px;color:var(--text-muted);">答對率：<strong>${pct}%</strong> (${correctCnt}/${resps.length})</div>
+            </div>`;
+          }).join('')}</div>
+          <div>
+            <h4 style="margin-bottom:8px;">🏆 學生測驗成績</h4>
+            <table class="data-table"><thead><tr><th>姓名</th><th>成績</th></tr></thead><tbody>
+              ${resps.slice().sort((a,b)=>(b.score||0)-(a.score||0)).map(r => `<tr><td>${esc(r.student_name)}</td><td><strong>${r.score ?? 0} / ${r.total ?? qs.length}</strong></td></tr>`).join('') || '<tr><td colspan="2" style="color:var(--text-muted);">等待作答中</td></tr>'}
+            </tbody></table>
+          </div>
+        </div>`;
+      } else {
+        // Open-ended text
+        contentHtml = `<div class="response-grid">` + (resps.length ? resps.slice().reverse().map(r => `
+          <div class="response-card">
+            <div class="author">💬 ${esc(r.student_name)}</div>
+            <div style="font-size:14px;">${esc(r.text || r.answer || '')}</div>
+          </div>`).join('') : '<div style="color:var(--text-muted);">等待學生輸入想法...</div>') + `</div>`;
+      }
+
+      let aiHtml = '';
+      if (act.ai_analysis) {
+        const a = act.ai_analysis;
+        aiHtml = `<div class="ai-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>🤖 AI 即時作答分析：${esc(a.headline || '')}</strong>
+            <span class="badge badge-indigo">${a.source === 'gemini' ? 'Gemini AI' : '本地分析'}</span>
+          </div>
+          <p style="font-size:14px;margin-bottom:8px;">${esc(a.summary || '')}</p>
+          ${(a.themes || []).length ? `<div style="font-size:13px;margin-bottom:6px;"><strong>關鍵歸納：</strong><ul>${a.themes.map(t => `<li style="margin-left:18px;">${esc(t)}</li>`).join('')}</ul></div>` : ''}
+          ${a.teaching_tip ? `<div style="font-size:13px;color:#4338ca;font-weight:600;">💡 下一步引導建議：${esc(a.teaching_tip)}</div>` : ''}
+        </div>`;
+      }
+
+      stage.innerHTML = headerHtml + contentHtml + aiHtml;
+    }
+
+    function renderExitTicketStage() {
+      const et = appState.exit_ticket;
+      if (!et) return;
+      const resps = et.responses || [];
+      const avg = resps.length ? (resps.reduce((s, r) => s + (r.rating || 5), 0) / resps.length).toFixed(1) : '0.0';
+      const dist = [1, 2, 3, 4, 5].map(st => resps.filter(r => r.rating === st).length);
+      document.getElementById('stageBody').innerHTML = `
+        <div style="margin-bottom:18px;">
+          <span class="badge badge-indigo">課後回饋單</span>
+          <h2 style="font-size:24px;margin-top:6px;">✨ ${esc(et.title)}</h2>
+          <p style="color:var(--text-muted);margin-top:4px;">${esc(et.reflection_prompt)}</p>
+        </div>
+        <div style="display:grid;grid-template-columns:220px 1fr;gap:16px;margin-bottom:18px;">
+          <div style="background:#fefce8;border:1px solid #fde047;border-radius:14px;padding:20px;text-align:center;">
+            <div style="font-size:44px;font-weight:900;color:#ca8a04;">⭐ ${avg}</div>
+            <div style="font-size:13px;color:#854d0e;">平均星等（共 ${resps.length} 份）</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:center;">
+            ${[1,2,3,4,5].map((st,i)=>`<div class="kpi-card"><div class="kpi-val">${dist[i]}</div><div class="kpi-lbl">${st} 顆星</div></div>`).join('')}
+          </div>
+        </div>
+        <div class="response-grid">
+          ${resps.slice().reverse().map(r => `<div class="response-card">
+            <div class="author">${esc(r.student_name)} ｜ ${'⭐'.repeat(r.rating)}</div>
+            <div style="font-size:14px;">${esc(r.reflection || '（未填寫文字回饋）')}</div>
+          </div>`).join('') || '<div style="color:var(--text-muted);">等待學生提交 Exit Ticket...</div>'}
+        </div>`;
+    }
+
+    function renderCameraPollStage(rec) {
+      const total = Math.max(1, rec.total_detected || 1);
+      document.getElementById('stageBody').innerHTML = `
+        <span class="badge badge-indigo">📷 全班相機 AI 辨識統計</span>
+        <h2 style="font-size:24px;margin:8px 0 6px;">${esc(rec.mode_label)}</h2>
+        <p style="color:var(--text-muted);margin-bottom:18px;">共辨識 ${rec.total_detected} 人 ｜ AI 信心度 ${rec.confidence}% ｜ ${esc(rec.description)}</p>
+        ${rec.counts.map(c => {
+          const pct = Math.round((c.count / total) * 100);
+          return `<div class="bar-row">
+            <div class="bar-header"><span>${esc(c.label)}</span><span>${c.count} 人 (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.max(pct, c.count ? 8 : 0)}%">${c.count}</div></div>
+          </div>`;
+        }).join('')}`;
+    }
+
+    // ---- Actions ----
+    function typeLabel(t) {
+      return { choice: '選擇題 / 投票', open: '開放討論簡答', quiz: 'AI 多題測驗', wordcloud: '即時文字雲', draw: '圖片標註畫板', photo: '作業拍照上傳' }[t] || t;
+    }
+
+    function onPollTypeChange() {
+      const t = document.getElementById('pollType').value;
+      document.getElementById('pollOptionsGroup').style.display = t === 'choice' ? 'block' : 'none';
+      document.getElementById('pollImageGroup').style.display = (t === 'draw' || t === 'choice' || t === 'open') ? 'block' : 'none';
+    }
+
+    function previewImageFile(input, previewId) {
+      const file = input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = document.getElementById(previewId);
+        img.src = e.target.result;
+        img.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function submitCreatePoll() {
+      const type = document.getElementById('pollType').value;
+      const title = document.getElementById('pollTitle').value.trim() || '課堂即時互動題';
+      const prompt = document.getElementById('pollPrompt').value.trim();
+      const options = type === 'choice' ? document.getElementById('pollOptions').value.split('\n').map(s => s.trim()).filter(Boolean) : [];
+      const corrVal = document.getElementById('pollCorrect').value;
+      const imgEl = document.getElementById('pollImagePreview');
+      const image_data = imgEl.style.display !== 'none' ? imgEl.src : null;
+
+      await fetch('/api/activity/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type, title, prompt, options,
+          correct_index: corrVal === '' ? null : parseInt(corrVal, 10),
+          image_data,
+        }),
+      });
+      closeModal('textPollModal');
+    }
+
+    async function launchWordCloudPrompt() {
+      const title = prompt('請輸入即時文字雲提問主題：', '用一個關鍵詞形容你對今天主題的第一印象？');
+      if (!title) return;
+      await fetch('/api/activity/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'wordcloud', title, prompt: '請輸入 1~4 個字的關鍵詞送出！' }),
+      });
+    }
+
+    async function runAIGenerateQuiz() {
+      const btn = document.getElementById('aiGenBtn');
+      btn.disabled = true;
+      btn.textContent = '🤖 AI 正在出題中...';
+      try {
+        const imgEl = document.getElementById('aiImagePreview');
+        const res = await fetch('/api/ai/generate-quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt_text: document.getElementById('aiMaterialText').value,
+            image_data: imgEl.style.display !== 'none' ? imgEl.src : null,
+            num_questions: parseInt(document.getElementById('aiNumQ').value, 10),
+            qtype: document.getElementById('aiQType').value,
+          }),
+        });
+        generatedQuizData = await res.json();
+        document.getElementById('aiGenTitle').textContent = `📋 ${generatedQuizData.title} (${generatedQuizData.source === 'gemini' ? 'Gemini 生成' : '示範題組'})`;
+        document.getElementById('aiGenQuestions').innerHTML = (generatedQuizData.questions || []).map((q, i) => `
+          <div style="background:#fff;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
+            <strong>Q${i+1}. ${esc(q.prompt)}</strong>
+            ${(q.options || []).length ? `<div style="margin-top:4px;color:var(--text-muted);font-size:12.5px;">${q.options.map((o, oi) => `${oi === q.correct_index ? '✅' : '•'} ${esc(o)}`).join('<br>')}</div>` : ''}
+          </div>`).join('');
+        document.getElementById('aiQuizPreviewBox').style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ 呼叫 AI 自動生成題組';
+      }
+    }
+
+    async function pushGeneratedQuiz() {
+      if (!generatedQuizData) return;
+      const qs = generatedQuizData.questions || [];
+      if (qs.length === 1 && !qs[0].options?.length) {
+        await fetch('/api/activity/create', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'open', title: qs[0].prompt, prompt: generatedQuizData.title }),
+        });
+      } else {
+        await fetch('/api/activity/create', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'quiz', title: generatedQuizData.title, prompt: '請完成以下 AI 隨堂測驗', questions: qs }),
+        });
+      }
+      closeModal('aiQuizModal');
+    }
+
+    async function selectActivity(id) {
+      await fetch(`/api/activity/${id}/select`, { method: 'POST' });
+    }
+    async function toggleActivityStatus(id) {
+      await fetch(`/api/activity/${id}/toggle-status`, { method: 'POST' });
+    }
+    function toggleRevealAnswer() { revealAnswer = !revealAnswer; renderStage(); }
+
+    async function analyzeCurrentActivity() {
+      if (!appState.active_activity_id) return;
+      await fetch(`/api/ai/analyze-activity/${appState.active_activity_id}`, { method: 'POST' });
+    }
+
+    // ---- Camera Vision AI ----
+    async function openCameraModal() {
+      openModal('cameraModal');
+      await startCamera();
+    }
+    async function startCamera() {
+      try {
+        if (camStream) camStream.getTracks().forEach(t => t.stop());
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        document.getElementById('camVideo').srcObject = camStream;
+      } catch (e) {
+        alert('無法開啟鏡頭（請允許瀏覽器攝影機權限，或直接點擊「拍照並交由 AI 辨識」體驗示範模式）');
+      }
+    }
+    function closeCameraModal() {
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      closeModal('cameraModal');
+    }
+    async function captureAndAnalyzeCamera() {
+      const video = document.getElementById('camVideo');
+      const canvas = document.getElementById('camCanvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 400;
+      const ctx = canvas.getContext('2d');
+      if (video.videoWidth) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+      const res = await fetch('/api/camera/analyze', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image_data: dataUrl,
+          mode: document.getElementById('camMode').value,
+          custom_prompt: document.getElementById('camCustomPrompt').value,
+        }),
+      });
+      lastCamAnalysis = await res.json();
+      document.getElementById('camResultBox').style.display = 'block';
+      document.getElementById('camDesc').textContent = `共辨識 ${lastCamAnalysis.total_detected} 人，AI 信心 ${lastCamAnalysis.confidence}%。${lastCamAnalysis.description}`;
+      document.getElementById('camCountsInputs').innerHTML = lastCamAnalysis.counts.map((c, idx) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span style="font-size:13px;">${esc(c.label)}</span>
+          <input type="number" min="0" value="${c.count}" data-idx="${idx}" class="cam-cnt-input" style="width:74px;padding:5px 8px;" />
+        </div>`).join('');
+    }
+    async function publishCameraResult() {
+      if (!lastCamAnalysis) return;
+      const inputs = document.querySelectorAll('.cam-cnt-input');
+      let total = 0;
+      inputs.forEach(inp => {
+        const v = parseInt(inp.value, 10) || 0;
+        lastCamAnalysis.counts[parseInt(inp.dataset.idx, 10)].count = v;
+        total += v;
+      });
+      await fetch('/api/camera/publish', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode_label: lastCamAnalysis.mode_label,
+          counts: lastCamAnalysis.counts,
+          total_detected: total,
+          confidence: lastCamAnalysis.confidence,
+          description: lastCamAnalysis.description,
+        }),
+      });
+      closeCameraModal();
+    }
+
+    // ---- Groups, Points, Picker ----
+    async function createFunGroups() {
+      const count = parseInt(document.getElementById('groupCountInput').value, 10) || 3;
+      await fetch('/api/groups/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count }) });
+    }
+    async function addCustomGroup() {
+      const nm = document.getElementById('customGroupName').value.trim();
+      if (!nm) return;
+      await fetch('/api/groups/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ custom_name: nm }) });
+      document.getElementById('customGroupName').value = '';
+    }
+    async function randomAssignGroups() {
+      await fetch('/api/groups/random-assign', { method: 'POST' });
+    }
+    async function assignGroup(sid, gid) {
+      await fetch('/api/groups/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ student_id: sid, group_id: gid || null }) });
+    }
+    async function addPoints(sid, gid, delta) {
+      await fetch('/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ student_id: sid, group_id: gid, delta }) });
+    }
+
+    async function pickRandomStudent() {
+      const res = await fetch('/api/picker/pick', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!res.ok) { alert('請先讓學生加入或點擊「+ 模擬學生」'); return; }
+      const data = await res.json();
+      lastPickedStudent = data.winner;
+      const overlay = document.getElementById('pickerOverlay');
+      const nameEl = document.getElementById('pickerWinnerName');
+      overlay.classList.add('open');
+      const names = (appState.students || []).map(s => s.name);
+      let ticks = 0;
+      const spin = setInterval(() => {
+        nameEl.textContent = names[Math.floor(Math.random() * names.length)] || lastPickedStudent.name;
+        ticks++;
+        if (ticks >= 14) {
+          clearInterval(spin);
+          nameEl.textContent = lastPickedStudent.name;
+        }
+      }, 75);
+    }
+    async function awardPickedStudent() {
+      if (lastPickedStudent) await addPoints(lastPickedStudent.id, null, 1);
+      closePicker();
+    }
+    function closePicker() { document.getElementById('pickerOverlay').classList.remove('open'); }
+
+    // ---- Timer ----
+    function toggleTimerWidget() { document.getElementById('timerFloat').classList.toggle('open'); }
+    async function setTimerPreset(sec) {
+      await fetch('/api/timer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reset', duration: sec }) });
+    }
+    async function startTimer() {
+      const dur = appState.timer?.duration || 300;
+      await fetch('/api/timer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', duration: dur }) });
+    }
+    async function stopTimer() {
+      await fetch('/api/timer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stop', duration: 0 }) });
+    }
+    function syncTimerUI() {
+      clearInterval(timerInterval);
+      const renderClock = () => {
+        let rem = appState.timer?.duration || 0;
+        if (appState.timer?.running) {
+          rem = Math.max(0, Math.round(appState.timer.end_ts - Date.now() / 1000));
+        }
+        const m = String(Math.floor(rem / 60)).padStart(2, '0');
+        const s = String(rem % 60).padStart(2, '0');
+        document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+      };
+      renderClock();
+      if (appState.timer?.running) timerInterval = setInterval(renderClock, 500);
+    }
+
+    // ---- Live Subtitles / Speech ----
+    function toggleSpeechRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { alert('此瀏覽器不支援 Web Speech API，請改用 Chrome/Edge 或使用下方手動輸入測試。'); return; }
+      const btn = document.getElementById('micToggleBtn');
+      if (isListening) {
+        isListening = false;
+        speechRec?.stop();
+        btn.textContent = '🎙️ 開始即時收音字幕';
+        return;
+      }
+      speechRec = new SR();
+      speechRec.lang = document.getElementById('speechLang').value;
+      speechRec.continuous = true;
+      speechRec.interimResults = false;
+      speechRec.onresult = async (ev) => {
+        const text = ev.results[ev.results.length - 1][0].transcript;
+        await pushTranscript(text);
+      };
+      speechRec.onend = () => { if (isListening) speechRec.start(); };
+      speechRec.start();
+      isListening = true;
+      document.getElementById('subtitleBar').style.display = 'block';
+      btn.textContent = '⏹ 停止即時收音字幕';
+    }
+    async function sendManualTranscript() {
+      const inp = document.getElementById('manualSubInput');
+      if (!inp.value.trim()) return;
+      await pushTranscript(inp.value.trim());
+      inp.value = '';
+    }
+    async function pushTranscript(text) {
+      await fetch('/api/transcript', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          original: text,
+          target_lang: document.getElementById('targetSubLang').value,
+          speak_tts: document.getElementById('subTtsCheck').checked,
+        }),
+      });
+    }
+    function hideSubtitleBar() { document.getElementById('subtitleBar').style.display = 'none'; }
+
+    // ---- Exit Ticket & Report ----
+    async function generateExitTicket() {
+      await fetch('/api/exit-ticket/generate', { method: 'POST' });
+    }
+    async function generateSessionReport() {
+      openModal('reportModal');
+      document.getElementById('reportLoading').style.display = 'block';
+      document.getElementById('reportContent').style.display = 'none';
+      const res = await fetch('/api/report/generate', { method: 'POST' });
+      const data = await res.json();
+      const r = data.report;
+      const k = r.kpi;
+      document.getElementById('reportKpiGrid').innerHTML = `
+        <div class="kpi-card"><div class="kpi-val">${k.participants}</div><div class="kpi-lbl">參與人數</div></div>
+        <div class="kpi-card"><div class="kpi-val">${k.total_interactions}</div><div class="kpi-lbl">總互動次數</div></div>
+        <div class="kpi-card"><div class="kpi-val">${k.activities_count} / ${k.responses_count}</div><div class="kpi-lbl">題目 / 回應數</div></div>
+        <div class="kpi-card"><div class="kpi-val">${k.avg_participation_rate}%</div><div class="kpi-lbl">平均參與率</div></div>
+        <div class="kpi-card"><div class="kpi-val">${k.duration_minutes} 分</div><div class="kpi-lbl">總時長</div></div>
+      `;
+      document.getElementById('reportEngBadge').textContent = `互動程度：${k.engagement_level}`;
+      document.getElementById('reportAiSummary').textContent = r.ai_summary;
+      document.getElementById('reportRecs').innerHTML = (r.recommendations || []).map(x => `<li>${esc(x)}</li>`).join('');
+      document.getElementById('reportStudentTable').innerHTML = (r.student_rows || []).map(s => `
+        <tr><td><strong>${esc(s.name)}</strong></td><td>${esc(s.group)}</td><td>${s.points}</td><td>${s.answers}</td><td>${s.danmaku}</td><td>${s.exit_ticket ? '✅' : '—'}</td><td><strong>${s.total}</strong></td></tr>
+      `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">尚無參與資料</td></tr>';
+      document.getElementById('reportLoading').style.display = 'none';
+      document.getElementById('reportContent').style.display = 'block';
+    }
+
+    // ---- Utilities & Settings ----
+    async function toggleDanmaku() { await fetch('/api/danmaku/toggle', { method: 'POST' }); }
+    async function spawnDemoStudents() { await fetch('/api/demo/spawn-students', { method: 'POST' }); }
+    async function simulateResponses() {
+      const r = await fetch('/api/demo/simulate-responses', { method: 'POST' });
+      if (!r.ok) alert('請先發布任一課堂互動題目！');
+    }
+    function openStudentPreview() { window.open(localJoinUrl || `/student?room=${appState.room_code}`, '_blank'); }
+    function copyJoinUrl() { navigator.clipboard.writeText(joinUrl); alert('已複製學生加入連結：' + joinUrl); }
+
+    async function saveSettings() {
+      const res = await fetch('/api/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          course_title: document.getElementById('cfgCourseTitle').value,
+          gemini_api_key: document.getElementById('cfgApiKey').value || undefined,
+          gemini_model: document.getElementById('cfgModel').value,
+        }),
+      });
+      const data = await res.json();
+      updateAiBadge(data.has_api_key);
+      closeModal('settingsModal');
+    }
+    async function resetClassroomSession() {
+      if (!confirm('確定要開啟全新場次嗎？目前場次的作答紀錄將會清空並產生新的場次代碼。')) return;
+      const res = await fetch('/api/session/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json();
+      location.reload();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+    init();
+  </script>
+</body>
+</html>
