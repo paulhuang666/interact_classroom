@@ -97,25 +97,42 @@ window.InterActCore = (() => {
     if (options && options.jsonMode) {
       reqBody.generationConfig = { responseMimeType: 'application/json' };
     }
-    const candidates = [model || 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.0-flash', 'gemini-2.5-flash'];
+    const candidates = [model || 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash', 'gemini-2.5-pro', 'gemini-2.5-flash'];
     const tried = new Set();
     let lastErr = '';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
     for (const m of candidates) {
       if (!m || tried.has(m)) continue;
       tried.add(m);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqBody),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+      // Retry once on transient 503/500 spikes before failing over to next model
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqBody),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        }
+        const errText = await res.text();
+        lastErr = `Gemini API 錯誤 (${res.status}): ${errText.slice(0, 220)}`;
+        if (res.status === 404) break; // model unavailable -> try next candidate immediately
+        if (res.status === 503 || res.status === 500 || res.status === 429) {
+          if (attempt === 0) {
+            await sleep(1600);
+            continue;
+          }
+          break; // still overloaded -> fail over to next candidate model
+        }
+        throw new Error(lastErr); // auth/bad-request error -> surface immediately
       }
-      const errText = await res.text();
-      lastErr = `Gemini API 錯誤 (${res.status}): ${errText.slice(0, 220)}`;
-      if (res.status !== 404) throw new Error(lastErr);
+    }
+    if (lastErr.includes('(503)')) {
+      throw new Error('Google Gemini 伺服器目前暫時尖峰忙碌 (503)，系統已自動重試並切換備援模型仍忙碌中，請稍等 10～20 秒後再點擊一次！');
     }
     throw new Error(lastErr || '找不到可用的 Gemini 模型');
   }
