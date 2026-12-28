@@ -33,10 +33,12 @@ window.InterActCore = (() => {
   }
 
   function normalizeSupabaseProject(input) {
-    const raw = (input || '').trim().replace(/\/+$/, '');
+    const raw = (input || '').trim().replace(/['"\s]+/g, '').replace(/\/+$/, '');
     if (!raw) return { projectId: '', url: '' };
-    const match = raw.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-    if (match) return { projectId: match[1], url: `https://${match[1]}.supabase.co` };
+    const dashMatch = raw.match(/supabase\.com\/dashboard\/project\/([a-z0-9-]+)/i);
+    if (dashMatch) return { projectId: dashMatch[1], url: `https://${dashMatch[1]}.supabase.co` };
+    const apiMatch = raw.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
+    if (apiMatch) return { projectId: apiMatch[1], url: `https://${apiMatch[1]}.supabase.co` };
     if (/^[a-z0-9-]+$/i.test(raw)) return { projectId: raw, url: `https://${raw}.supabase.co` };
     return { projectId: raw, url: raw };
   }

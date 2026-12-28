@@ -62,11 +62,12 @@
           <span>📲 加入場次</span>
           <span class="badge badge-green">線上 <span id="onlineCount">0</span> / <span id="totalCount">0</span> 人</span>
         </div>
-        <div id="qrcodeBox" style="display:inline-block;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;"></div>
+        <div id="qrcodeBox" style="display:inline-block;padding:10px;background:#fff;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;min-width:160px;"></div>
         <div style="font-size:11.5px;color:var(--text-muted);word-break:break-all;margin-bottom:8px;" id="joinUrlText">設定 Supabase 後產生跨網 QR Code</div>
-        <div style="display:flex;gap:6px;justify-content:center;margin-bottom:10px;">
+        <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;">
           <button class="btn btn-sm" onclick="copyJoinUrl()">📋 複製連結</button>
-          <button class="btn btn-sm" onclick="openModal('rosterModal')">👥 線上名單與分組</button>
+          <button class="btn btn-sm" onclick="openModal('rosterModal')">👥 名單與分組</button>
+          <button class="btn btn-sm" title="結束本場次並換一組全新的場次代碼" onclick="startNewSession()">🔄 換新場次</button>
         </div>
         <div style="border-top:1px dashed var(--border);padding-top:10px;text-align:left;">
           <div style="display:flex;gap:5px;align-items:center;margin-bottom:6px;">
@@ -438,8 +439,14 @@ D. 備課、批改與回饋占走所有時間</textarea>
     };
 
     let sb = null;
+    let sessionSynced = false;
+    let lastSbError = '';
     let realtimeChannel = null;
-    let roomCode = C.genRoomCode();
+    const ROOM_STORAGE_KEY = 'interact_gh_active_room_v1';
+    function safeStorageGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+    function safeStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+    let roomCode = safeStorageGet(ROOM_STORAGE_KEY) || C.genRoomCode();
+    safeStorageSet(ROOM_STORAGE_KEY, roomCode);
     let sessionCreatedAt = Date.now();
     let roomAccess = { pin_hash: '', pin_required: false, locked: false };
     let activePinPlain = '';
@@ -617,44 +624,79 @@ D. 備課、批改與回饋占走所有時間</textarea>
       aiB.className = cfg.geminiKey ? 'badge badge-green' : 'badge badge-amber';
       aiB.textContent = cfg.geminiKey ? '✨ Gemini AI 已連線' : '離線示範 AI';
       const sbB = document.getElementById('sbStatusBadge');
-      sbB.className = sb ? 'badge badge-green' : 'badge badge-amber';
-      sbB.textContent = sb ? '☁️ Supabase 即時同步中' : '本機體驗模式（設定 Supabase 跨網同步）';
+      sbB.className = (sb && sessionSynced) ? 'badge badge-green' : 'badge badge-amber';
+      sbB.textContent = (sb && sessionSynced) ? '☁️ Supabase 即時同步中' : '本機體驗模式（設定 Supabase 跨網同步）';
+    }
+
+    function resolveStudentBaseUrl() {
+      let base = (cfg.studentBase || '').trim();
+      if (base) {
+        base = base.split('?')[0].split('#')[0];
+        if (!base.endsWith('.html')) base = base.replace(/\/+$/, '') + '/student.html';
+        return base;
+      }
+      let path = location.pathname;
+      if (!path.endsWith('/') && !path.endsWith('.html')) {
+        path += '/';
+      }
+      const dir = path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1);
+      return `${location.origin}${dir}student.html`;
     }
 
     function getStudentJoinUrl() {
-      let base = (cfg.studentBase || '').trim();
-      if (!base) {
-        const u = new URL('./student.html', location.href);
-        base = u.href;
-      }
+      const base = resolveStudentBaseUrl();
       const norm = C.normalizeSupabaseProject(cfg.sbProject);
-      const hashParams = new URLSearchParams({ room: roomCode });
-      if (roomAccess.pin_required) hashParams.set('pin', '1');
+      const q = new URLSearchParams({ room: roomCode });
+      if (roomAccess.pin_required) q.set('pin', '1');
       if (norm.projectId && cfg.sbKey) {
-        hashParams.set('sb', norm.projectId);
-        hashParams.set('key', cfg.sbKey.trim());
+        q.set('sb', norm.projectId);
+        q.set('key', cfg.sbKey.trim());
       }
-      return `${base}#${hashParams.toString()}`;
+      return `${base}?${q.toString()}`;
     }
 
     function renderQRCode() {
       const url = getStudentJoinUrl();
       const box = document.getElementById('qrcodeBox');
       box.innerHTML = '';
-      document.getElementById('joinUrlText').textContent = sb
-        ? `場次代碼：${roomCode}（手機掃碼跨網路直連）`
-        : `場次代碼：${roomCode}（尚未設定 Supabase，僅限本機預覽）`;
+      if (!sb || !sessionSynced) {
+        const hasCreds = Boolean(cfg.sbProject && cfg.sbKey);
+        document.getElementById('joinUrlText').textContent = hasCreds
+          ? `⚠️ 雲端場次尚未同步成功（${lastSbError || '連線中'}）`
+          : '請先點右上角「⚙️ 系統設定」連線 Supabase，即可產生學生掃碼 QR Code';
+        box.innerHTML = hasCreds
+          ? `<div style="padding:16px 10px;max-width:190px;font-size:12.5px;color:#b91c1c;">
+               <div style="font-size:26px;margin-bottom:6px;">⚠️</div>
+               <div style="margin-bottom:8px;">雲端場次尚未建立成功，請確認已執行建表 SQL 後點擊重試：</div>
+               <button class="btn btn-sm btn-primary" onclick="connectSupabaseAndInitSession(false)">🔄 重新連線同步</button>
+             </div>`
+          : `<div style="padding:16px 10px;max-width:190px;font-size:12.5px;color:var(--text-muted);">
+               <div style="font-size:28px;margin-bottom:6px;">⚙️</div>
+               <div>完成「系統設定」連線後<br/>自動顯示跨網 QR Code</div>
+             </div>`;
+        return;
+      }
+      document.getElementById('joinUrlText').innerHTML = `✅ 雲端場次已就緒：<strong>${C.esc(roomCode)}</strong>（手機掃碼跨網路直連）`;
       if (typeof QRCode !== 'undefined') {
-        new QRCode(box, { text: url, width: 138, height: 138, colorDark: '#0f172a', colorLight: '#ffffff' });
+        new QRCode(box, {
+          text: url,
+          width: 172,
+          height: 172,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.L,
+        });
       }
     }
 
-    async function connectSupabaseAndInitSession() {
+    async function connectSupabaseAndInitSession(silentError = false) {
       if (realtimeChannel && sb) {
         await sb.removeChannel(realtimeChannel);
         realtimeChannel = null;
       }
       sb = null;
+      sessionSynced = false;
+      lastSbError = '';
       const norm = C.normalizeSupabaseProject(cfg.sbProject);
       if (norm.url && cfg.sbKey && window.supabase) {
         try {
@@ -662,11 +704,16 @@ D. 備課、批改與回饋占走所有時間</textarea>
           const { error } = await sb.from('ia_sessions').upsert({
             room_code: roomCode,
             title: cfg.courseTitle,
+            active_activity_id: activeActivityId,
             groups,
             danmaku_enabled: danmakuEnabled,
             timer: { ...timerState, _access: roomAccess },
           });
           if (error) throw error;
+          sessionSynced = true;
+
+          // Load existing session data on page refresh so room state is preserved
+          await Promise.all([fetchStudents(), fetchExistingActivities(), fetchResponses(), fetchExitResponses()]);
 
           realtimeChannel = sb.channel('teacher_' + roomCode)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'ia_students', filter: `room_code=eq.${roomCode}` }, () => fetchStudents())
@@ -685,17 +732,35 @@ D. 備課、批改與回饋占走所有時間</textarea>
             .subscribe();
         } catch (e) {
           sb = null;
-          alert('Supabase 連線失敗，請確認已於 Supabase SQL Editor 執行 supabase_setup.sql，且 Project ID 與 Publishable Key 正確。\n錯誤：' + (e.message || e));
+          sessionSynced = false;
+          lastSbError = e.message || String(e);
+          if (!silentError) {
+            alert('Supabase 連線失敗，請確認已於 Supabase SQL Editor 執行 supabase_setup.sql，且 Project ID 與 Publishable Key 正確。\n錯誤：' + lastSbError);
+          }
         }
       }
       updateBadges();
       renderQRCode();
     }
 
+    async function fetchExistingActivities() {
+      if (!sb) return;
+      const { data } = await sb.from('ia_activities').select('*').eq('room_code', roomCode).order('created_at', { ascending: true });
+      if (data && data.length) {
+        activities = data;
+        if (!activeActivityId) activeActivityId = data[data.length - 1].id;
+        renderHistory();
+        renderStage();
+      }
+    }
+
     async function syncSessionRow(patch = {}) {
+      if ((!sb || !sessionSynced) && cfg.sbProject && cfg.sbKey) {
+        await connectSupabaseAndInitSession(true);
+      }
       if (!sb) return;
       const mergedTimer = { ...(patch.timer || timerState), _access: roomAccess };
-      await sb.from('ia_sessions').upsert({
+      const { error } = await sb.from('ia_sessions').upsert({
         room_code: roomCode,
         title: cfg.courseTitle,
         active_activity_id: activeActivityId,
@@ -705,6 +770,10 @@ D. 備課、批改與回饋占走所有時間</textarea>
         ...patch,
         timer: mergedTimer,
       });
+      if (!error) {
+        sessionSynced = true;
+        updateBadges();
+      }
     }
 
     async function fetchStudents() {
@@ -762,8 +831,9 @@ D. 備課、批改與回饋占走所有時間</textarea>
     }
 
     async function startNewSession() {
-      if (!confirm('確定開啟全新場次？')) return;
+      if (!confirm('確定開啟全新場次（將產生新的 6 碼場次代碼與新 QR Code）？')) return;
       roomCode = C.genRoomCode();
+      localStorage.setItem(ROOM_STORAGE_KEY, roomCode);
       sessionCreatedAt = Date.now();
       roomAccess = { pin_hash: '', pin_required: false, locked: false };
       activePinPlain = '';
@@ -1383,12 +1453,20 @@ D. 備課、批改與回饋占走所有時間</textarea>
     function openModal(id) { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
+    // Auto-reconnect & ensure session row exists when teacher switches back to tab
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && cfg.sbProject && cfg.sbKey) {
+        if (!sb || !sessionSynced) connectSupabaseAndInitSession(true);
+        else syncSessionRow();
+      }
+    });
+
     // Init
     document.getElementById('roomCodeBadge').textContent = roomCode;
     loadCfg();
     checkTeacherLockOnStartup();
     updateRoomAccessUI();
-    connectSupabaseAndInitSession();
+    connectSupabaseAndInitSession(true);
   </script>
 </body>
 </html>

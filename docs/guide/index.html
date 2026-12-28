@@ -3,216 +3,352 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>InterAct AI 高互動課堂 — 完全小白從零建置圖文教學手冊</title>
+  <title>InterAct AI 高互動課堂 — 完全新手 26 步逐動截圖建置手冊</title>
   <style>
-    :root { --primary:#4f46e5; --border:#e2e8f0; --text:#0f172a; --muted:#475569; --bg:#f8fafc; }
+    :root { --primary:#4f46e5; --border:#cbd5e1; --text:#0f172a; --muted:#475569; --bg:#f1f5f9; }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { font-family:"Microsoft JhengHei","PingFang TC","Segoe UI",sans-serif; background:var(--bg); color:var(--text); line-height:1.8; }
-    .hero { background:linear-gradient(135deg,#312e81,#4f46e5,#7c3aed); color:#fff; padding:44px 20px 38px; text-align:center; }
+    .hero { background:linear-gradient(135deg,#1e1b4b,#4338ca,#6d28d9); color:#fff; padding:46px 20px 40px; text-align:center; }
     .hero h1 { font-size:30px; margin-bottom:10px; }
-    .hero p { max-width:760px; margin:0 auto 20px; opacity:.94; font-size:15.5px; }
+    .hero p { max-width:800px; margin:0 auto 22px; opacity:.95; font-size:15.5px; }
     .hero-btns { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
     .btn { display:inline-flex; align-items:center; gap:6px; padding:10px 18px; border-radius:10px; font-weight:700; font-size:14px; text-decoration:none; cursor:pointer; border:none; }
     .btn-white { background:#fff; color:#312e81; }
-    .btn-outline { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.4); }
+    .btn-outline { background:rgba(255,255,255,.16); color:#fff; border:1px solid rgba(255,255,255,.45); }
     .btn-primary { background:var(--primary); color:#fff; }
-    .container { max-width:960px; margin:28px auto 60px; padding:0 18px; }
-    .toc { background:#fff; border:1px solid var(--border); border-radius:14px; padding:18px 22px; margin-bottom:24px; box-shadow:0 4px 16px rgba(15,23,42,.05); }
-    .toc a { color:var(--primary); text-decoration:none; font-weight:700; margin-right:16px; display:inline-block; margin-top:4px; }
-    .step-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:26px 28px; margin-bottom:24px; box-shadow:0 6px 22px rgba(15,23,42,.05); }
-    .step-badge { display:inline-block; background:#eef2ff; color:#4338ca; font-weight:800; font-size:12.5px; padding:4px 12px; border-radius:99px; margin-bottom:8px; }
-    h2 { font-size:22px; color:#1e293b; margin-bottom:12px; }
-    h3 { font-size:17px; color:#334155; margin:20px 0 8px; border-left:4px solid #6366f1; padding-left:10px; }
-    ol, ul { margin-left:22px; margin-bottom:12px; }
-    li { margin-bottom:7px; }
-    .shot { width:100%; border-radius:12px; border:1px solid #cbd5e1; margin:14px 0; box-shadow:0 8px 24px rgba(15,23,42,.08); display:block; }
-    .shot-mobile { max-width:340px; margin:16px auto; border-radius:20px; border:6px solid #1e293b; box-shadow:0 12px 30px rgba(15,23,42,.18); display:block; }
-    .tip { background:#eef2ff; border-left:4px solid var(--primary); padding:14px 18px; border-radius:8px; margin:14px 0; font-size:14.5px; }
-    .warn { background:#fef2f2; border-left:4px solid #ef4444; padding:14px 18px; border-radius:8px; margin:14px 0; font-size:14.5px; color:#991b1b; }
-    .sql-box { background:#0f172a; color:#e2e8f0; border-radius:12px; padding:14px; font-family:Consolas,monospace; font-size:12.5px; max-height:220px; overflow:auto; white-space:pre; margin-top:8px; }
-    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; }
-    th, td { border:1px solid var(--border); padding:10px 12px; text-align:left; vertical-align:top; }
-    th { background:#f1f5f9; }
-    code { background:#f1f5f9; padding:2px 6px; border-radius:5px; font-family:Consolas,monospace; font-size:13px; color:#be185d; }
-    @media print { .no-print { display:none !important; } body { background:#fff; } .step-card { box-shadow:none; break-inside:avoid; } }
+    .container { max-width:980px; margin:26px auto 70px; padding:0 16px; }
+    .toc { background:#fff; border:1px solid var(--border); border-radius:14px; padding:18px 22px; margin-bottom:26px; box-shadow:0 4px 16px rgba(15,23,42,.05); }
+    .toc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:8px; margin-top:10px; }
+    .toc a { color:var(--primary); text-decoration:none; font-weight:700; font-size:14px; background:#f8fafc; padding:8px 12px; border-radius:8px; border:1px solid #e2e8f0; }
+    .toc a:hover { background:#eef2ff; border-color:#a5b4fc; }
+    .part-header { background:linear-gradient(90deg,#312e81,#4f46e5); color:#fff; padding:14px 22px; border-radius:12px; margin:34px 0 18px; font-size:20px; font-weight:800; box-shadow:0 6px 18px rgba(79,70,229,.2); }
+    .action-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:24px 26px; margin-bottom:22px; box-shadow:0 6px 20px rgba(15,23,42,.05); }
+    .act-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+    .act-num { background:#ef4444; color:#fff; font-weight:900; font-size:13.5px; padding:4px 12px; border-radius:99px; }
+    .act-title { font-size:19.5px; font-weight:800; color:#1e293b; }
+    ol, ul { margin-left:22px; margin-bottom:10px; }
+    li { margin-bottom:6px; font-size:15px; }
+    .shot { width:100%; border-radius:12px; border:1px solid #94a3b8; margin-top:12px; box-shadow:0 10px 26px rgba(15,23,42,.1); display:block; }
+    .shot-mobile { max-width:340px; margin:14px auto 4px; border-radius:18px; border:5px solid #1e293b; box-shadow:0 12px 30px rgba(15,23,42,.18); display:block; }
+    .tip { background:#eef2ff; border-left:4px solid var(--primary); padding:12px 16px; border-radius:8px; margin:12px 0; font-size:14px; }
+    .warn { background:#fef2f2; border-left:4px solid #ef4444; padding:12px 16px; border-radius:8px; margin:12px 0; font-size:14px; color:#991b1b; font-weight:600; }
+    .sql-box { background:#0f172a; color:#a7f3d0; border-radius:10px; padding:14px; font-family:Consolas,monospace; font-size:12.5px; max-height:210px; overflow:auto; white-space:pre; margin-top:10px; }
+    code { background:#f1f5f9; padding:2px 6px; border-radius:5px; font-family:Consolas,monospace; font-size:13.5px; color:#be185d; font-weight:700; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; background:#fff; }
+    th, td { border:1px solid var(--border); padding:11px 13px; text-align:left; vertical-align:top; }
+    th { background:#f8fafc; }
+    @media print { .no-print { display:none !important; } body { background:#fff; } .action-card { box-shadow:none; break-inside:avoid; page-break-inside:avoid; } }
   </style>
 </head>
 <body>
   <header class="hero">
-    <h1>🎓 InterAct AI 高互動課堂 — 完全小白從零建置圖文手冊</h1>
-    <p>專為「沒寫過程式、第一次用 GitHub 與 Supabase」的老師打造！不用 Fork、免裝軟體、免打程式指令、免綁信用卡，跟著 4 大關卡滑鼠點一點（約 10～15 分鐘），就能從零架出自己的 AI 互動課堂！</p>
+    <h1>🎓 InterAct AI 高互動課堂 — 完全新手 26 步逐動截圖手冊</h1>
+    <p>零程式基礎也能一次成功！每一個滑鼠點擊動作皆附「實際畫面紅框標註截圖」，免裝軟體、免打指令、免綁信用卡，跟著動作 01 一路點到動作 26（約 10～15 分鐘），即可從零完成專屬的跨網 AI 互動教室！</p>
     <div class="hero-btns no-print">
-      <a class="btn btn-white" href="../index.html">🚀 開啟教師主控台</a>
-      <button class="btn btn-outline" onclick="window.print()">🖨️ 列印 / 另存為 PDF 講義</button>
+      <a class="btn btn-white" href="../index.html">🚀 前往教師主控台</a>
+      <button class="btn btn-outline" onclick="window.print()">🖨️ 列印 / 另存為 PDF 教學講義</button>
     </div>
   </header>
 
   <main class="container">
     <nav class="toc no-print">
-      <strong>📑 快速跳轉目錄：</strong><br/>
-      <a href="#s0">關卡 0：準備工作與架構</a>
-      <a href="#s1">關卡 1：從零註冊 GitHub 與上傳網頁</a>
-      <a href="#s2">關卡 2：從零註冊 Supabase 與建表</a>
-      <a href="#s3">關卡 3：申請免費 Gemini API Key</a>
-      <a href="#s4">關卡 4：填入設定與手機測試</a>
-      <a href="#faq">關卡 5：小白常見問題急救包</a>
+      <strong>📑 章節快速跳轉（共 26 個逐步畫面）：</strong>
+      <div class="toc-grid">
+        <a href="#part0">📂 準備篇：檢查檔案包（動作 01）</a>
+        <a href="#part1">🐙 第一篇：GitHub 註冊與架站（動作 02～10）</a>
+        <a href="#part2">⚡ 第二篇：Supabase 雲端資料庫（動作 11～18）</a>
+        <a href="#part3">✦ 第三篇：申請 Gemini 金鑰（動作 19～20）</a>
+        <a href="#part4">🎯 第四篇：連線設定與手機實測（動作 21～26）</a>
+        <a href="#faq">🚑 附錄：常見問題急救包（FAQ）</a>
+      </div>
     </nav>
 
-    <!-- 關卡 0 -->
-    <section class="step-card" id="s0">
-      <span class="step-badge">關卡 0 ｜ 事前準備（1 分鐘）</span>
-      <h2>開始前先搞懂 3 個免費工具</h2>
-      <p>整套系統完全不需要租付費主機，只要準備一個 <strong>Google 帳號</strong> 依序申請以下 3 個免費服務，並先將分享給您的 <code>interact_classroom</code> 程式資料夾解壓縮放到桌面即可：</p>
-      <table>
-        <thead><tr><th>免費服務</th><th>白話用途</th><th>費用</th></tr></thead>
-        <tbody>
-          <tr><td><strong>1. GitHub</strong></td><td>免費幫您放網頁，產生一組永久網址</td><td>完全免費</td></tr>
-          <tr><td><strong>2. Supabase</strong></td><td>免費雲端資料庫，讓全班手機掃碼跨網路即時同步作答</td><td>免費（免綁信用卡）</td></tr>
-          <tr><td><strong>3. Google AI Studio</strong></td><td>取得 Gemini AI 金鑰，負責 AI 出題、摘要、鏡頭辨識、批改與報告</td><td>免費額度</td></tr>
-        </tbody>
-      </table>
-      <img class="shot" src="./images/01_architecture.png" alt="InterAct 系統架構總覽" />
-      <div class="tip">🔐 <strong>安全說明：</strong>您的 Gemini API Key <strong>絕對不會</strong>上傳到 GitHub，只存在您自己電腦的瀏覽器裡，學生端完全看不到！</div>
+    <!-- 準備篇 -->
+    <div class="part-header" id="part0">📂 【準備篇】檢查電腦上的程式檔案包（動作 01）</div>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 01</span><span class="act-title">解壓縮檔案包並確認「docs」資料夾</span></div>
+      <ol>
+        <li>將取得的 <code>interact_classroom</code> 壓縮檔解壓縮到電腦<strong>桌面</strong>。</li>
+        <li>點開資料夾，確認裡面有 <strong><code>docs</code></strong> 資料夾（內含 <code>index.html</code>、<code>student.html</code>、<code>supabase_setup.sql</code> 等檔案）。待會我們只需要把這個 <strong><code>docs</code></strong> 資料夾整包拖進瀏覽器就完成了！</li>
+      </ol>
+      <img class="shot" src="./images/step01_folder.png" alt="動作01 確認 docs 資料夾" />
     </section>
 
-    <!-- 關卡 1 -->
-    <section class="step-card" id="s1">
-      <span class="step-badge">關卡 1 ｜ 從零註冊 GitHub 與架設網站（約 4 分鐘）</span>
-      <h2>建立自己的免費網站（免寫程式指令！）</h2>
+    <!-- 第一篇 GitHub -->
+    <div class="part-header" id="part1">🐙 【第一篇】從零註冊 GitHub 並架設您的專屬網站（動作 02 ～ 10）</div>
 
-      <h3>1-1. 註冊免費 GitHub 帳號</h3>
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 02</span><span class="act-title">進入 GitHub 首頁點擊「Sign up」免費註冊</span></div>
       <ol>
-        <li>打開瀏覽器前往 <a href="https://github.com" target="_blank">https://github.com</a>，點擊右上角 <strong>Sign up（註冊）</strong>。</li>
-        <li>依序填寫 <strong>Email（信箱）</strong>、<strong>Password（密碼）</strong>、<strong>Username（英文使用者名稱，例如 <code>teacherwang2026</code>）</strong>。</li>
-        <li>到信箱收取 8 位數驗證碼並輸入，即可完成免費帳號註冊並登入。<strong>（請記下您的 Username，這將成為未來網址的一部份！）</strong></li>
+        <li>打開 Chrome 或 Edge 瀏覽器，輸入網址 <a href="https://github.com" target="_blank">https://github.com</a>。</li>
+        <li>點擊右上角的 <strong><code>Sign up</code></strong> 按鈕。</li>
       </ol>
-
-      <h3>1-2. 建立全新的空白倉庫（New repository）</h3>
-      <ol>
-        <li>登入後點擊右上角的 <strong><code>+</code></strong> 號 → 選擇 <strong>New repository</strong>（或直接點 <a href="https://github.com/new" target="_blank">github.com/new</a>）。</li>
-        <li>依照下圖紅框標註填寫，<strong>⚠️ 務必選擇 Public（公開）</strong>，免費帳號才能開啟網站功能：</li>
-      </ol>
-      <img class="shot" src="./images/05a_github_new_repo.png" alt="從零建立 GitHub 新倉庫" />
-
-      <h3>1-3. 用滑鼠直接拖曳上傳 <code>docs</code> 資料夾（完全免打指令！）</h3>
-      <ol>
-        <li>建立完成後會進入空白倉庫畫面，點選畫面中間的藍色小字 <strong><code>uploading an existing file</code></strong>。</li>
-        <li>打開您電腦裡的 <code>interact_classroom</code> 資料夾，<strong>直接把整個 <code>docs</code> 資料夾用滑鼠拖曳進網頁虛線框中</strong>。</li>
-        <li>等待所有檔案進度條跑完，拉到網頁最下方按綠色按鈕 <strong>Commit changes（確認上傳）</strong>！</li>
-      </ol>
-      <img class="shot" src="./images/05b_github_upload.png" alt="滑鼠拖曳上傳 docs 資料夾" />
-
-      <h3>1-4. 開啟 GitHub Pages 取得專屬網址</h3>
-      <ol>
-        <li>點選倉庫上方的 <strong>Settings（設定）</strong> → 左側選單往下點 <strong>Pages</strong>。</li>
-        <li><strong>Source</strong> 選 <code>Deploy from a branch</code>，<strong>Branch</strong> 選 <code>main</code>，右側資料夾<strong>務必從 / (root) 改成 <code>/docs</code></strong>，最後按下 <strong>Save</strong>！</li>
-      </ol>
-      <img class="shot" src="./images/05_github_pages.png" alt="GitHub Pages 部署設定" />
-      <div class="tip">🎉 等待約 1～2 分鐘按 <strong>F5 重新整理</strong>，上方就會出現您的專屬免費網址：<code>https://您的GitHub帳號.github.io/interact_classroom/</code></div>
+      <img class="shot" src="./images/step02_gh_home.png" alt="動作02 GitHub 首頁點 Sign up" />
     </section>
 
-    <!-- 關卡 2 -->
-    <section class="step-card" id="s2">
-      <span class="step-badge">關卡 2 ｜ 從零註冊 Supabase 並建立課堂資料庫（約 4 分鐘）</span>
-      <h2>建立免費跨網即時資料庫</h2>
-
-      <h3>2-1. 註冊 Supabase 並建立第一個免費專案</h3>
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 03</span><span class="act-title">填寫 Email、密碼與英文 Username</span></div>
       <ol>
-        <li>前往 <a href="https://supabase.com" target="_blank">https://supabase.com</a>，點擊綠色按鈕 <strong>Start your project</strong>。</li>
-        <li>推薦點選 <strong>Continue with GitHub</strong>（直接用剛剛辦好的 GitHub 帳號一鍵登入最快！），登入後點 <strong>New Project</strong>。</li>
-        <li>依照下圖填寫專案名稱 <code>interact-classroom</code>、產生資料庫密碼、地區選 <strong>Tokyo</strong> 或 <strong>Singapore</strong>，確認為 Free (\$0/month) 後按下 <strong>Create new project</strong>（等待約 1～2 分鐘初始化）：</li>
+        <li><strong>① Email</strong>：輸入您常用的電子信箱（例如 Gmail）。</li>
+        <li><strong>② Password</strong>：設定密碼（至少 8 碼，需同時包含英文字母與數字）。</li>
+        <li><strong>③ Username</strong>：自訂一組英文或英數帳號名稱（例如 <code>teacher-ming</code>，不可有空白）。<strong>請記下這個名稱，它會成為您專屬網址的一部分！</strong></li>
+        <li><strong>④ 點擊下方黑色按鈕 <code>Create account</code> / <code>Continue</code></strong> 送出。</li>
       </ol>
-      <img class="shot" src="./images/02a_supabase_create.png" alt="建立免費 Supabase 專案" />
+      <img class="shot" src="./images/step03_gh_signup.png" alt="動作03 填寫 GitHub 註冊表單" />
+    </section>
 
-      <h3>2-2. 貼上 SQL 一鍵建立 6 張資料表與即時推播</h3>
-      <img class="shot" src="./images/02_supabase_sql.png" alt="Supabase SQL Editor 操作步驟" />
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 04</span><span class="act-title">到信箱收信，輸入 8 位數驗證碼</span></div>
       <ol>
-        <li>點選左側選單 <strong>SQL Editor</strong> → 右上角 <strong>+ New query</strong>。</li>
-        <li>點擊下方藍色按鈕一鍵複製 SQL，貼入編輯區後按下右下角綠色按鈕 <strong>Run</strong>。</li>
-        <li>看到下方出現 <code>Success. No rows returned</code> 即大功告成！（點左側 <code>Table Editor</code> 可看到已建立 6 張 <code>ia_</code> 開頭的資料表）。</li>
+        <li>打開您剛才填寫的電子信箱，打開 GitHub 寄來的驗證信。</li>
+        <li>把信裡的 <strong>8 位數字驗證碼</strong> 填入畫面上的 8 個方格中，系統會自動完成驗證並登入。</li>
       </ol>
-      <div class="no-print" style="margin-top:8px;">
-        <button class="btn btn-primary" onclick="copySql()">📋 一鍵複製完整 supabase_setup.sql</button>
-        <span id="copySqlStatus" style="margin-left:10px;font-size:13.5px;color:#059669;font-weight:700;"></span>
+      <img class="shot" src="./images/step04_gh_verify.png" alt="動作04 輸入 8 位數驗證碼" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 05</span><span class="act-title">點擊右上角「＋」→「New repository」</span></div>
+      <ol>
+        <li>登入後看網頁最右上角，點擊頭像左邊的 <strong>① <code>＋</code></strong> 號按鈕。</li>
+        <li>在展開的選單中，點擊第一個 <strong>② <code>New repository</code></strong>（建立新倉庫）。</li>
+      </ol>
+      <img class="shot" src="./images/step05_gh_plus_menu.png" alt="動作05 點右上角 + 選 New repository" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 06</span><span class="act-title">輸入倉庫名稱 interact_classroom 並選 Public</span></div>
+      <ol>
+        <li><strong>① Repository name</strong>：輸入 <strong><code>interact_classroom</code></strong>。</li>
+        <li><strong>② 選擇公開權限</strong>：務必點選 <strong><code>Public</code>（公開）</strong>（免費帳號必須選 Public 才能開啟網站網址；您的 API 金鑰不會放在這裡，請安心）。</li>
+        <li>下方的 <code>Add a README file</code> <strong>保持空白不要打勾</strong>！</li>
+        <li><strong>③ 點擊右下角綠色按鈕 <code>Create repository</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step06_gh_new_repo.png" alt="動作06 建立公開倉庫" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 07</span><span class="act-title">點擊藍色小字「uploading an existing file」</span></div>
+      <ol>
+        <li>建立完成後會進入下圖的設定頁（下方灰色區塊的英文指令全部不用管！）。</li>
+        <li>直接點擊上方淺藍框中間的藍色底線文字：<strong><code>uploading an existing file</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step07_gh_empty_repo.png" alt="動作07 點擊 uploading an existing file" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 08</span><span class="act-title">滑鼠拖曳整個「docs」資料夾進網頁並按 Commit changes</span></div>
+      <ol>
+        <li><strong>① 從電腦桌面的 <code>interact_classroom</code> 視窗，用滑鼠按住整個 <code>docs</code> 資料夾，直接拖曳到網頁虛線框中放開！</strong></li>
+        <li>確認網頁下方列出的檔案前面都有 <code>docs/</code>（如 <code>docs/index.html</code>、<code>docs/student.html</code>）。</li>
+        <li>等進度條跑完後，<strong>② 點擊最下方的綠色按鈕 <code>Commit changes</code></strong> 完成上傳！</li>
+      </ol>
+      <div class="warn">⚠️ 注意：請拖曳「整個 docs 資料夾外殼」，不要點進 docs 裡面只拖單一檔案喔！</div>
+      <img class="shot" src="./images/step08_gh_drag_docs.png" alt="動作08 拖曳 docs 資料夾並按 Commit changes" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 09</span><span class="act-title">點選倉庫上方「⚙️ Settings」→ 左側「Pages」</span></div>
+      <ol>
+        <li>上傳完成後，點擊倉庫上方選單最右邊的 <strong>① <code>⚙️ Settings</code></strong>。</li>
+        <li>在左邊側邊欄往下找，點擊 <strong>② <code>Pages</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step09_gh_settings_tab.png" alt="動作09 點擊 Settings 與 Pages" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 10</span><span class="act-title">將 Branch 改為 main、資料夾改為 /docs 並按 Save！</span></div>
+      <ol>
+        <li>在 <code>Branch</code> 下方：<strong>① 左邊選單從 None 改成 <code>main</code></strong>。</li>
+        <li><strong>② 右邊資料夾選單從 / (root) 務必改成 <code>/docs</code></strong>！</li>
+        <li><strong>③ 點擊 <code>Save</code> 儲存</strong>。</li>
+        <li>等待約 <strong>1～2 分鐘</strong> 後按鍵盤 <strong><code>F5</code> 重新整理</strong>，上方就會出現綠框的專屬永久網址（<code>https://您的帳號.github.io/interact_classroom/</code>），請把它加入書籤！</li>
+      </ol>
+      <img class="shot" src="./images/step10_gh_pages_save.png" alt="動作10 設定 main 與 /docs 取得網址" />
+    </section>
+
+    <!-- 第二篇 Supabase -->
+    <div class="part-header" id="part2">⚡ 【第二篇】從零註冊 Supabase 並建立雲端即時資料庫（動作 11 ～ 18）</div>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 11</span><span class="act-title">進入 Supabase 首頁點擊「Start your project」</span></div>
+      <ol>
+        <li>開新分頁前往 <a href="https://supabase.com" target="_blank">https://supabase.com</a>。</li>
+        <li>點擊畫面中央綠色的 <strong><code>Start your project</code></strong> 按鈕。</li>
+      </ol>
+      <img class="shot" src="./images/step11_sb_home.png" alt="動作11 Supabase 首頁" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 12</span><span class="act-title">點選「Continue with GitHub」一鍵授權登入</span></div>
+      <ol>
+        <li><strong>① 點擊 <code>Continue with GitHub</code></strong>（直接用剛辦好的 GitHub 帳號登入，免填表最省事！）。</li>
+        <li><strong>② 跳出授權視窗時，點擊綠色按鈕 <code>Authorize supabase</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step12_sb_login.png" alt="動作12 使用 GitHub 登入 Supabase" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 13</span><span class="act-title">點擊右上角綠色「＋ New project」建立新專案</span></div>
+      <ol>
+        <li><em>（首次進入若詢問建立 Organization，名稱隨意填如 <code>MySchool</code>，方案選 <strong>Free $0/month</strong> 即可）</em>。</li>
+        <li>在儀表板點擊右上角綠色的 <strong>① <code>＋ New project</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step13_sb_new_proj_btn.png" alt="動作13 點擊 + New project" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 14</span><span class="act-title">填寫專案名稱、產生密碼並選擇東京/新加坡地區</span></div>
+      <ol>
+        <li><strong>① Project name</strong>：輸入 <strong><code>interact-classroom</code></strong>。</li>
+        <li><strong>② Database Password</strong>：點擊右邊 <code>Generate a password</code> 自動產生密碼即可。</li>
+        <li><strong>③ Region</strong>：點開選擇離台灣最近的 <strong><code>Northeast Asia (Tokyo)</code></strong> 或 <strong><code>Southeast Asia (Singapore)</code></strong>。</li>
+        <li><strong>④ 點擊右下角綠色 <code>Create new project</code></strong>，等待約 1～2 分鐘啟動完成。</li>
+      </ol>
+      <img class="shot" src="./images/step14_sb_create_form.png" alt="動作14 建立 Supabase 專案表單" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 15</span><span class="act-title">點選最左側「&gt;_ SQL Editor」→「＋ New query」</span></div>
+      <ol>
+        <li>等待專案顯示綠燈 <code>Healthy</code> 後，點擊最左邊圖示列的 <strong>① <code>&gt;_</code>（SQL Editor）</strong>。</li>
+        <li>點擊子選單上方的 <strong>② <code>＋ New query</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step15_sb_sql_open.png" alt="動作15 開啟 SQL Editor" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 16</span><span class="act-title">貼上完整建表 SQL 並按「▶ Run」執行</span></div>
+      <ol>
+        <li>點擊下方藍色按鈕一鍵複製 SQL（或用記事本打開電腦裡的 <code>docs/supabase_setup.sql</code> 全選複製）。</li>
+        <li><strong>① 貼到 Supabase 右側編輯區</strong> → <strong>② 點擊右下角綠色按鈕 <code>▶ Run</code></strong>。</li>
+        <li><strong>③ 務必確認下方出現綠字 <code>Success. No rows returned</code></strong>，代表 6 張課堂資料表全部建立完成！</li>
+      </ol>
+      <div class="no-print" style="margin:10px 0 6px;">
+        <button class="btn btn-primary" onclick="copySql()">📋 點此一鍵複製完整 supabase_setup.sql</button>
+        <span id="copySqlStatus" style="margin-left:10px;font-size:13.5px;color:#059669;font-weight:800;"></span>
       </div>
       <div class="sql-box" id="sqlPreview">載入 SQL 腳本中...</div>
+      <img class="shot" src="./images/step16_sb_sql_run.png" alt="動作16 貼上 SQL 按 Run" />
+    </section>
 
-      <h3>2-3. 複製 2 組公開連線金鑰</h3>
-      <img class="shot" src="./images/03_supabase_keys.png" alt="Supabase 取得 Project ID 與 Publishable Key" />
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 17</span><span class="act-title">到 Project Settings → General 複製「Project ID」</span></div>
       <ol>
-        <li>點選左側最下方齒輪 <strong>Project Settings → General</strong>，複製 <strong>Project ID</strong>。</li>
-        <li>切到左側 <strong>API Keys</strong>，複製 <strong>Publishable key</strong>（開頭為 <code>sb_publishable_...</code> 或 <code>anon public</code>）。</li>
+        <li><strong>① 點擊最左邊圖示列左下角的齒輪 <code>⚙️ Project Settings</code></strong>。</li>
+        <li><strong>② 點擊 <code>General</code></strong>。</li>
+        <li><strong>③ 找到 <code>Project ID</code> 欄位，按右邊的 <code>Copy</code> 複製下來</strong>（先貼到記事本備用）。</li>
       </ol>
-      <div class="warn">⚠️ <strong>安全提醒：絕對不要複製下方的 <code>service_role</code> 或 <code>secret key</code>！</strong>只需要複製 <code>Publishable / anon key</code>。</div>
+      <img class="shot" src="./images/step17_sb_project_id.png" alt="動作17 複製 Project ID" />
     </section>
 
-    <!-- 關卡 3 -->
-    <section class="step-card" id="s3">
-      <span class="step-badge">關卡 3 ｜ 申請免費 Gemini API Key（約 1 分鐘）</span>
-      <h2>啟用 AI 自動出題、摘要、鏡頭辨識與課堂報告</h2>
-      <img class="shot" src="./images/04_gemini_key.png" alt="Google AI Studio 申請 Gemini API Key" />
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 18</span><span class="act-title">到 API Keys 複製「Publishable key」（勿碰 secret！）</span></div>
       <ol>
-        <li>前往 <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio (aistudio.google.com/apikey)</a>，使用 Google 帳號登入並同意條款。</li>
-        <li>按下 <strong>Create API key</strong>（若跳出視窗要求選專案，請點 <code>Create API key in new project</code>）。</li>
-        <li>點選 <strong>複製金鑰</strong>（開頭為 <code>AIzaSy...</code>），稍後貼進系統設定即可！</li>
+        <li><strong>① 點擊左側選單的 <code>API Keys</code></strong>。</li>
+        <li><strong>② 找到 <code>Publishable key</code>（或切到 Legacy API keys 分頁找 <code>anon public</code>），按 <code>Copy</code> 複製下來</strong>！</li>
       </ol>
+      <div class="warn">⛔ 絕對不要複製下方的 <code>Secret key</code> 或 <code>service_role</code>！只需複製公開的 Publishable / anon key。</div>
+      <img class="shot" src="./images/step18_sb_anon_key.png" alt="動作18 複製 Publishable key" />
     </section>
 
-    <!-- 關卡 4 -->
-    <section class="step-card" id="s4">
-      <span class="step-badge">關卡 4 ｜ 填入設定並用手機實測（約 2 分鐘）</span>
-      <h2>完成連線，立刻開始上課！</h2>
+    <!-- 第三篇 Gemini -->
+    <div class="part-header" id="part3">✦ 【第三篇】申請免費 Google Gemini API 金鑰（動作 19 ～ 20）</div>
 
-      <h3>4-1. 打開您的教師主控台</h3>
-      <p>打開關卡 1 取得的網址：<code>https://您的GitHub帳號.github.io/interact_classroom/</code>，會看到完整的 InterAct 教師介面：</p>
-      <img class="shot" src="./images/06_teacher_console.png" alt="InterAct 教師主控台畫面" />
-
-      <h3>4-2. 點右上角「⚙️ 系統設定」貼上 3 個值</h3>
-      <p>依序貼上 <strong>Supabase Project ID</strong>、<strong>Publishable Key</strong> 與 <strong>Gemini API Key</strong>（模型維持預設的 <code>gemini-3.5-flash-lite</code>），按 <strong>💾 儲存並連線</strong>：</p>
-      <img class="shot" src="./images/07_system_settings.png" alt="系統設定視窗" />
-      <div class="tip">✅ 看到最上方同時亮起 <strong>☁️ Supabase 即時同步中</strong> 與 <strong>✨ Gemini AI 已連線</strong> 兩顆綠燈，就代表 100% 建置完成！</div>
-
-      <h3>4-3. 🔒 密碼保護與教室鎖定（防外人使用、公用電腦必看！）</h3>
-      <ul>
-        <li><strong>🔒 教師端密碼鎖</strong>：在「⚙️ 系統設定」最下方設定一組密碼，開啟教師網頁即會鎖定需輸入密碼才可進入；離開講台時可點右上角 <strong>🔒 鎖定畫面</strong> 一鍵上鎖。</li>
-        <li><strong>🧹 公用電腦一鍵清除金鑰</strong>：若使用學校公用電腦，下課時點「⚙️ 系統設定 → <strong>🧹 公用電腦登出（清除金鑰）</strong>」，即可徹底清掉該電腦儲存的 Supabase 與 Gemini API Key。</li>
-        <li><strong>🔑 學生進場密碼 &amp; 鎖定教室</strong>：在右側 QR Code 卡片下方可自行輸入密碼或點 <strong>「🎲 4碼」</strong> 一鍵隨機產生 4 位數進場 PIN（會直接放大顯示給全班看，每次開新場次自動重設）；全班到齊後還可點 <strong>🔒 鎖定教室</strong> 禁止校外無關人士闖入！</li>
-      </ul>
-
-      <h3>4-4. 用自己的手機掃 QR Code 親自測試</h3>
-      <p>拿出手機打開相機掃描教師端右側 <strong>QR Code</strong>，網頁會自動帶入場次代碼，輸入姓名即可進入作答；不小心關掉網頁重掃會自動找回身分與積分！</p>
-      <img class="shot-mobile" src="./images/08_student_mobile.png" alt="學生手機端畫面" />
-
-      <h3>💡 加碼技巧：變成桌面獨立 App（像影片一樣浮動上課）</h3>
-      <p>在 Chrome 或 Edge 打開教師主控台後，點選網址列右側「<strong>安裝應用程式</strong>」（或右上角 <code>⋮</code> → <code>投放、儲存並分享</code> → <code>建立捷徑</code> → 勾選「以視窗開啟」），即可像教學影片一樣以獨立浮動視窗搭配 PowerPoint 上課。</p>
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 19</span><span class="act-title">登入 Google AI Studio 點擊「＋ Create API key」</span></div>
+      <ol>
+        <li>前往 <a href="https://aistudio.google.com/apikey" target="_blank">https://aistudio.google.com/apikey</a>，使用 Google 帳號登入（首次登入勾選同意條款按 Continue）。</li>
+        <li>點擊右上角藍色按鈕 <strong>① <code>＋ Create API key</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step19_ai_signin.png" alt="動作19 點擊 Create API key" />
     </section>
 
-    <!-- 關卡 5 FAQ -->
-    <section class="step-card" id="faq">
-      <span class="step-badge">關卡 5 ｜ 小白常見問題急救包</span>
-      <h2>遇到紅字或卡關看這裡！</h2>
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 20</span><span class="act-title">複製產生的 AIzaSy 開頭金鑰</span></div>
+      <ol>
+        <li>若跳出專案選單，點選 <code>Create API key in new project</code>。</li>
+        <li>金鑰產生後，點擊 <strong>② <code>Copy</code></strong> 複製整串 <code>AIzaSy...</code> 金鑰備用。</li>
+      </ol>
+      <img class="shot" src="./images/step20_ai_copy_key.png" alt="動作20 複製 Gemini 金鑰" />
+    </section>
+
+    <!-- 第四篇 開課實測 -->
+    <div class="part-header" id="part4">🎯 【第四篇】教師端連線設定、密碼鎖與手機掃碼實測（動作 21 ～ 26）</div>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 21</span><span class="act-title">打開您的教師主控台網址，點右上角「⚙️ 系統設定」</span></div>
+      <ol>
+        <li>開啟您在【動作 10】取得的專屬網址（<code>https://您的帳號.github.io/interact_classroom/</code>）。</li>
+        <li>點擊右上角藍色按鈕 <strong>① <code>⚙️ 系統設定</code></strong>。</li>
+      </ol>
+      <img class="shot" src="./images/step21_open_teacher.png" alt="動作21 打開教師主控台點系統設定" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 22</span><span class="act-title">逐欄貼上 Project ID、Publishable Key、Gemini Key 並儲存</span></div>
+      <ol>
+        <li>依序貼上【動作 17】的 <strong>Project ID</strong>、【動作 18】的 <strong>Publishable Key</strong> 與【動作 20】的 <strong>Gemini API Key</strong>。</li>
+        <li>最下方可選填一組<strong>教師端密碼鎖</strong>（防止他人亂動您的畫面）。</li>
+        <li>點擊右下角藍色按鈕 <strong><code>💾 儲存並連線</code></strong>！</li>
+      </ol>
+      <img class="shot" src="./images/step22_fill_settings.png" alt="動作22 填寫系統設定並儲存" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 23</span><span class="act-title">確認上方「雙綠燈」亮起、產生跨網 QR Code 與 4 碼進場 PIN</span></div>
+      <ol>
+        <li>確認畫面最上方同時亮起綠燈：<strong><code>☁️ Supabase 即時同步中</code></strong> 與 <strong><code>✨ Gemini AI 已連線</code></strong>！</li>
+        <li>右側會立刻顯示高清跨網 <strong>QR Code</strong> 與 <code>✅ 雲端場次已就緒</code>。</li>
+        <li>點擊 QR Code 下方的 <strong><code>🎲 4碼</code></strong> 按鈕，即可一鍵隨機產生當堂課的進場 PIN 碼並放大顯示給全班看（也可在全員到齊後按 <strong><code>🔒 鎖定教室</code></strong> 防止外人闖入）。</li>
+      </ol>
+      <img class="shot" src="./images/step23_green_connected.png" alt="動作23 雙綠燈與跨網 QR Code" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 24</span><span class="act-title">用手機相機掃描 QR Code，輸入姓名與進場密碼加入！</span></div>
+      <ol>
+        <li>拿出手機打開相機（或 LINE 掃描器）對準右側 QR Code 掃描。</li>
+        <li>網頁打開後已自動填好場次代碼，只需輸入<strong>姓名 / 座號</strong>與老師畫面上的 <strong>4 碼進場密碼</strong>，按 <strong><code>🚀 進入互動課堂</code></strong> 即刻連線！</li>
+      </ol>
+      <img class="shot-mobile" src="./images/step24_student_scan_join.png" alt="動作24 學生手機掃碼加入" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 25</span><span class="act-title">發布課堂互動題目，一鍵啟動「✨ AI 即時分析」</span></div>
+      <ol>
+        <li>點擊教師端右側任一活動（截圖 AI 出題、文字派題/畫板、即時文字雲、全班相機辨識），全班手機 1 秒內同步跳題！</li>
+        <li>學生作答後，點擊題目右上角 <strong><code>✨ AI 即時分析</code></strong>，AI 立即歸納全班觀點與迷思並給出教學建議。</li>
+      </ol>
+      <img class="shot" src="./images/step25_live_interaction.png" alt="動作25 即時統計與 AI 分析" />
+    </section>
+
+    <section class="action-card">
+      <div class="act-head"><span class="act-num">動作 26</span><span class="act-title">下課一鍵產生 AI 課堂報告（匯出 PDF / Excel）與公用電腦登出</span></div>
+      <ol>
+        <li>下課時點擊右側 <strong><code>📑 下課並產生報告</code></strong>，即可檢視整節課參與率與 AI 課堂總評，並一鍵匯出 <strong>可列印 PDF 報告</strong> 與 <strong>Excel / CSV 明細</strong>。</li>
+        <li>🧹 <strong>公用電腦安心收尾</strong>：若在學校公用電腦上課，離開前點「⚙️ 系統設定 → <strong>🧹 公用電腦登出（清除金鑰）</strong>」，即可徹底清空該電腦儲存的所有金鑰！</li>
+      </ol>
+      <img class="shot" src="./images/step26_report_and_logout.png" alt="動作26 課後 AI 報告與匯出" />
+    </section>
+
+    <!-- FAQ -->
+    <div class="part-header" id="faq">🚑 附錄：常見問題急救包（FAQ）</div>
+    <section class="action-card">
       <table>
-        <thead><tr><th style="width:36%;">遇到的錯誤或狀況</th><th>白話原因與 10 秒解法</th></tr></thead>
+        <thead><tr><th style="width:36%;">遇到的畫面或訊息</th><th>原因與 10 秒解決步驟</th></tr></thead>
         <tbody>
           <tr>
-            <td>GitHub Pages 網址打開顯示 <strong>404 Not Found</strong></td>
-            <td>① 確認倉庫權限是 <strong>Public</strong>。<br/>② 確認 <code>Settings → Pages</code> 資料夾已改為 <strong><code>/docs</code></strong>。<br/>③ 確認有把整個 <code>docs</code> 資料夾拖進去（裡面要有 <code>index.html</code>）。<br/>④ 剛存檔需等待 1～2 分鐘再重整。</td>
+            <td>手機掃碼顯示「目前雲端尚無開啟中的場次」或「找不到場次」</td>
+            <td>① 請先檢查老師電腦最上方是否已亮起綠燈 <strong><code>☁️ Supabase 即時同步中</code></strong>（若仍是黃燈，請先完成動作 22 儲存設定）。<br/>② 若老師剛按過「🔄 換新場次」，手機畫面會自動提供 <strong>「👉 點此直接加入最新場次」</strong> 按鈕，點一下即可直接進場！</td>
           </tr>
           <tr>
             <td><code>Could not find the table 'public.ia_sessions' in the schema cache</code></td>
-            <td>尚未在 Supabase 執行建表 SQL，或快取還沒刷新。請回到 Supabase <strong>SQL Editor</strong> 貼上完整 <code>supabase_setup.sql</code>（含最後一行 <code>notify pgrst, 'reload schema';</code>）按 <strong>Run</strong>，再回教師端按 <strong>F5</strong> 即可。</td>
+            <td>代表【動作 16】的建表 SQL 尚未執行。請回 Supabase 左側 <code>SQL Editor</code> → <code>+ New query</code> → 貼上完整 SQL 按右下角 <strong>Run</strong>，看到 <code>Success</code> 後回教師端按「🔄 重新連線同步」即可。</td>
           </tr>
           <tr>
-            <td><code>This model models/gemini-2.5-flash is no longer available</code></td>
-            <td>Google 新申請的金鑰改用 <code>gemini-3.5-flash-lite</code>。請按 <strong>Ctrl + F5</strong> 強制重新整理，系統會自動切換為最新模型。</td>
-          </tr>
-          <tr>
-            <td>Supabase 連線出現 401 / 403 權限錯誤</td>
-            <td>可能不小心複製到了 <code>service_role</code> 或多複製了空白。請回 Supabase <code>Project Settings → API Keys</code> 重新複製 <strong>Publishable / anon key</strong>。</td>
-          </tr>
-          <tr>
-            <td>學生掃碼後顯示「找不到此場次代碼」</td>
-            <td>請先確認教師端上方已亮起綠燈 <strong>☁️ Supabase 即時同步中</strong> 後，再請學生掃描右側最新的 QR Code。</td>
+            <td>GitHub Pages 網址打開顯示 <code>404 Not Found</code></td>
+            <td>① 檢查【動作 06】倉庫是否選了 <strong>Public</strong>。<br/>② 檢查【動作 08】是否拖曳了<strong>整個 <code>docs</code> 資料夾</strong>。<br/>③ 檢查【動作 10】<code>Settings → Pages</code> 資料夾是否改成 <strong><code>/docs</code></strong> 並按 Save，存檔後等 1～2 分鐘再重整。</td>
           </tr>
         </tbody>
       </table>
@@ -224,13 +360,13 @@
     fetch('../supabase_setup.sql')
       .then((r) => r.text())
       .then((t) => { sqlText = t; document.getElementById('sqlPreview').textContent = t; })
-      .catch(() => { document.getElementById('sqlPreview').textContent = '請從電腦的 docs/supabase_setup.sql 複製完整 SQL 腳本。'; });
+      .catch(() => { document.getElementById('sqlPreview').textContent = '請用記事本開啟電腦 docs/supabase_setup.sql 複製完整腳本。'; });
 
     function copySql() {
       if (!sqlText) return;
       navigator.clipboard.writeText(sqlText);
-      document.getElementById('copySqlStatus').textContent = '✅ 已複製全部 SQL！請貼到 Supabase SQL Editor 按 Run。';
-      setTimeout(() => document.getElementById('copySqlStatus').textContent = '', 4000);
+      document.getElementById('copySqlStatus').textContent = '✅ 已複製全部 SQL！請切到 Supabase SQL Editor 貼上並按 Run。';
+      setTimeout(() => document.getElementById('copySqlStatus').textContent = '', 4500);
     }
   </script>
 </body>

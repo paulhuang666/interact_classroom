@@ -84,12 +84,23 @@
     let lastTranscriptTs = 0;
     let lastExitTs = 0;
 
-    function initStudent() {
+    function getMergedParams() {
+      const merged = new URLSearchParams(location.search || '');
       const hashStr = (location.hash || '').replace(/^#/, '');
-      const params = new URLSearchParams(hashStr || location.search);
-      const urlRoom = (params.get('room') || '').toUpperCase();
-      const sbProj = params.get('sb') || localStorage.getItem('ia_st_sb') || '';
-      const sbKey = params.get('key') || localStorage.getItem('ia_st_key') || '';
+      if (hashStr) {
+        const hp = new URLSearchParams(hashStr);
+        for (const [k, v] of hp.entries()) {
+          if (!merged.has(k)) merged.set(k, v);
+        }
+      }
+      return merged;
+    }
+
+    function initStudent() {
+      const params = getMergedParams();
+      const urlRoom = (params.get('room') || '').trim().toUpperCase();
+      const sbProj = (params.get('sb') || localStorage.getItem('ia_st_sb') || '').trim();
+      const sbKey = (params.get('key') || localStorage.getItem('ia_st_key') || '').trim();
 
       if (sbProj && sbKey) {
         localStorage.setItem('ia_st_sb', sbProj);
@@ -110,20 +121,40 @@
       }
     }
 
+    function switchAndJoinRoom(newCode) {
+      document.getElementById('joinRoomInput').value = newCode;
+      joinSession();
+    }
+
     async function joinSession(existingId = null) {
       const code = document.getElementById('joinRoomInput').value.trim().toUpperCase();
       const name = document.getElementById('joinNameInput').value.trim();
       const errEl = document.getElementById('joinError');
-      errEl.textContent = '';
+      errEl.innerHTML = '';
 
       if (!sb) {
-        errEl.textContent = '請先掃描老師端已連線 Supabase 後產生的 QR Code 連結！';
+        errEl.textContent = '⚠️ 此連結未含雲端連線資訊！請確認老師端上方已亮起綠燈「☁️ Supabase 即時同步中」，再重新掃描老師畫面的 QR Code。';
         return;
       }
-      if (!code || !name) { errEl.textContent = '請輸入場次代碼與姓名'; return; }
+      if (!code || !name) { errEl.textContent = '請輸入場次代碼與您的姓名'; return; }
 
-      const { data: sess, error: sErr } = await sb.from('ia_sessions').select('*').eq('room_code', code).maybeSingle();
-      if (sErr || !sess) { errEl.textContent = '找不到此場次代碼，請確認老師是否已開啟場次'; return; }
+      const { data: sess, error: sErr } = await sb.from('ia_sessions').select('*').ilike('room_code', code).maybeSingle();
+      if (sErr) {
+        errEl.textContent = `⚠️ 雲端資料庫連線異常（${sErr.message}）。請提醒老師確認已在 Supabase SQL Editor 執行建表 SQL 且 Publishable Key 無誤。`;
+        return;
+      }
+      if (!sess) {
+        // Check if teacher has a newer active session in Supabase
+        const { data: latestList } = await sb.from('ia_sessions').select('room_code, title, created_at').order('created_at', { ascending: false }).limit(1);
+        if (latestList && latestList.length > 0) {
+          const latest = latestList[0];
+          errEl.innerHTML = `找不到舊場次 <strong>${C.esc(code)}</strong>，但偵測到老師目前已開啟新場次 <strong>${C.esc(latest.room_code)}</strong>：<br/>
+            <button class="btn btn-sm btn-primary" style="margin-top:8px;" onclick="switchAndJoinRoom('${C.esc(latest.room_code)}')">👉 點此直接加入最新場次 (${C.esc(latest.room_code)})</button>`;
+        } else {
+          errEl.textContent = '⚠️ 目前雲端尚無開啟中的場次！請確認老師電腦畫面上方已亮起綠燈「☁️ Supabase 即時同步中」，再重新掃描 QR Code。';
+        }
+        return;
+      }
 
       roomCode = code;
       sessionRow = sess;
