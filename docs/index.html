@@ -78,12 +78,12 @@
 
       <!-- Mode B: Fullscreen-Capable PDF / PPTX / AI Slide Presenter Stage -->
       <div id="presenterStage" style="display:none;flex:1;flex-direction:column;background:#0f172a;position:relative;overflow:hidden;">
-        <div id="presenterViewport" style="flex:1;display:flex;align-items:center;justify-content:center;padding:16px;position:relative;overflow:hidden;">
+        <div id="presenterViewport" style="flex:1;display:flex;align-items:safe center;justify-content:safe center;padding:16px;position:relative;overflow:auto;touch-action:pan-x pan-y;">
           <!-- Empty state when no file loaded yet -->
           <div id="presenterEmpty" style="text-align:center;color:#e2e8f0;max-width:520px;padding:28px;">
             <div style="font-size:54px;margin-bottom:10px;">🖥️</div>
-            <h3 style="font-size:22px;margin-bottom:8px;">開啟教材直接上課（支援全螢幕與畫筆標註）</h3>
-            <p style="color:#94a3b8;font-size:14px;margin-bottom:20px;">支援直接放映 <strong>PDF 講義</strong>、<strong>PPTX 簡報</strong>；也可用 <strong>簡報提示詞產生器</strong> 快速產出提示詞，到 NotebookLM / Gemini 做好簡報後下載回來全螢幕上課！</p>
+            <h3 style="font-size:22px;margin-bottom:8px;">開啟教材直接上課（支援全螢幕、縮放與畫筆標註）</h3>
+            <p style="color:#94a3b8;font-size:14px;margin-bottom:20px;">支援直接放映 <strong>PDF 講義</strong>、<strong>PPTX 簡報</strong>（支援數位黑板放大縮小、拖曳移動與紅筆標註）；也可用 <strong>簡報提示詞產生器</strong> 到 NotebookLM / Gemini 做好簡報後下載回來上課！</p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
               <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 選擇 PDF / PPTX 上課</button>
               <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 產生 NotebookLM / Gemini 簡報提示詞</button>
@@ -91,9 +91,9 @@
           </div>
 
           <!-- Slide Display Surface + Pen Canvas Overlay -->
-          <div id="slideFrameWrap" style="display:none;position:relative;max-width:100%;max-height:100%;align-items:center;justify-content:center;">
-            <canvas id="pdfSlideCanvas" style="display:none;max-width:100%;max-height:calc(100vh - 210px);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.45);background:#fff;"></canvas>
-            <div id="htmlSlideCard" style="display:none;width:min(960px, 94vw, calc((100vh - 255px) * 16 / 9));aspect-ratio:16/9;border-radius:14px;box-shadow:0 18px 46px rgba(0,0,0,.5);overflow:auto;position:relative;flex-direction:column;justify-content:space-between;padding:30px 38px;"></div>
+          <div id="slideFrameWrap" style="display:none;position:relative;flex-shrink:0;align-items:center;justify-content:center;">
+            <canvas id="pdfSlideCanvas" style="display:none;border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.45);background:#fff;"></canvas>
+            <div id="htmlSlideCard" style="display:none;width:960px;aspect-ratio:16/9;border-radius:14px;box-shadow:0 18px 46px rgba(0,0,0,.5);overflow:auto;position:relative;flex-direction:column;justify-content:space-between;padding:30px 38px;transform-origin:top left;"></div>
             <canvas id="slidePenCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:15;border-radius:10px;"></canvas>
           </div>
         </div>
@@ -105,10 +105,14 @@
 
         <!-- Presenter Control Toolbar -->
         <div id="presenterToolbar" style="display:none;background:#0b1120;color:#e2e8f0;padding:10px 16px;border-top:1px solid #1e293b;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm" onclick="presenterPrev()">◀ 上一頁</button>
-            <span id="presenterPageCounter" style="font-weight:800;font-size:13.5px;min-width:74px;text-align:center;color:#f8fafc;">1 / 1</span>
+            <span id="presenterPageCounter" style="font-weight:800;font-size:13.5px;min-width:64px;text-align:center;color:#f8fafc;">1 / 1</span>
             <button class="btn btn-sm" onclick="presenterNext()">下一頁 ▶</button>
+            <span style="width:1px;height:20px;background:#334155;margin:0 4px;"></span>
+            <button class="btn btn-sm" title="縮小畫面 (-)" onclick="zoomPresenter(-0.15)">➖</button>
+            <button class="btn btn-sm" id="presenterZoomLabel" title="點擊恢復 100% 最適大小 (0)" onclick="resetPresenterZoom()" style="min-width:58px;">100%</button>
+            <button class="btn btn-sm" title="放大畫面 (+)" onclick="zoomPresenter(0.15)">➕</button>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm" id="penToggleBtn" onclick="toggleSlidePen()">✏️ 畫筆：關</button>
@@ -1907,10 +1911,30 @@ D. 備課、批改與回饋占走所有時間</textarea>
     let stageMode = 'interact'; // 'interact' | 'presenter'
     let presenterData = null;   // { kind: 'pdf'|'deck', title, total, pdfDoc?, slides?, themeKey }
     let presenterIndex = 0;     // 0-based page/slide index
+    let presenterZoom = 1.0;    // 0.5 ~ 3.0 (digital whiteboard zoom)
     let penEnabled = false;
     let penDrawing = false;
     let aiDeckSourceDoc = null;
     let generatedDeck = null;
+
+    function updateZoomLabel() {
+      const el = document.getElementById('presenterZoomLabel');
+      if (el) el.textContent = `${Math.round(presenterZoom * 100)}%`;
+    }
+
+    function zoomPresenter(delta) {
+      if (!presenterData) return;
+      presenterZoom = Math.max(0.5, Math.min(3.0, Math.round((presenterZoom + delta) * 100) / 100));
+      updateZoomLabel();
+      renderCurrentSlide();
+    }
+
+    function resetPresenterZoom() {
+      if (!presenterData) return;
+      presenterZoom = 1.0;
+      updateZoomLabel();
+      renderCurrentSlide();
+    }
 
     function switchStageMode(mode) {
       stageMode = mode;
@@ -1939,8 +1963,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
     document.addEventListener('fullscreenchange', () => {
       const isFs = Boolean(document.fullscreenElement);
       document.getElementById('fullscreenBtn').textContent = isFs ? '✕ 退出全螢幕' : '⛶ 全螢幕';
-      const pdfCanvas = document.getElementById('pdfSlideCanvas');
-      pdfCanvas.style.maxHeight = isFs ? 'calc(100vh - 135px)' : 'calc(100vh - 210px)';
       if (stageMode === 'presenter' && presenterData) {
         setTimeout(() => renderCurrentSlide(), 120);
       }
@@ -1956,8 +1978,73 @@ D. 備課、批改與回饋占走所有時間</textarea>
       } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
         ev.preventDefault();
         presenterPrev();
+      } else if (ev.key === '+' || ev.key === '=') {
+        ev.preventDefault();
+        zoomPresenter(0.15);
+      } else if (ev.key === '-') {
+        ev.preventDefault();
+        zoomPresenter(-0.15);
+      } else if (ev.key === '0') {
+        ev.preventDefault();
+        resetPresenterZoom();
       }
     });
+
+    // Support Ctrl+Wheel zoom, mouse drag-to-pan (when pen off), and 2-finger pinch zoom on digital whiteboards
+    (function bindPresenterViewportGestures() {
+      const vp = document.getElementById('presenterViewport');
+      let panning = false, startX = 0, startY = 0, startSL = 0, startST = 0;
+      let pinchStartDist = 0, pinchStartZoom = 1.0;
+
+      vp.addEventListener('wheel', (e) => {
+        if (stageMode !== 'presenter' || !presenterData) return;
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          zoomPresenter(e.deltaY < 0 ? 0.15 : -0.15);
+        }
+      }, { passive: false });
+
+      vp.addEventListener('mousedown', (e) => {
+        if (penEnabled || stageMode !== 'presenter' || !presenterData || presenterZoom <= 1.0) return;
+        if (e.target.closest('button')) return;
+        panning = true;
+        startX = e.clientX; startY = e.clientY;
+        startSL = vp.scrollLeft; startST = vp.scrollTop;
+        vp.style.cursor = 'grabbing';
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!panning) return;
+        vp.scrollLeft = startSL - (e.clientX - startX);
+        vp.scrollTop = startST - (e.clientY - startY);
+      });
+      window.addEventListener('mouseup', () => {
+        if (panning) { panning = false; vp.style.cursor = 'default'; }
+      });
+
+      vp.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2 && stageMode === 'presenter' && presenterData) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartZoom = presenterZoom;
+        }
+      }, { passive: true });
+      vp.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 10 && stageMode === 'presenter' && presenterData) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const next = Math.max(0.5, Math.min(3.0, Math.round((pinchStartZoom * (dist / pinchStartDist)) * 20) / 20));
+          if (Math.abs(next - presenterZoom) >= 0.05) {
+            presenterZoom = next;
+            updateZoomLabel();
+            renderCurrentSlide();
+          }
+        }
+      }, { passive: false });
+      vp.addEventListener('touchend', () => { pinchStartDist = 0; });
+    })();
 
     async function openTeachingMaterialToPresent(file) {
       switchStageMode('presenter');
@@ -2009,6 +2096,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
           };
         }
         presenterIndex = 0;
+        presenterZoom = 1.0;
+        updateZoomLabel();
         emptyEl.style.display = 'none';
         document.getElementById('slideFrameWrap').style.display = 'flex';
         document.getElementById('presenterToolbar').style.display = 'flex';
@@ -2031,21 +2120,50 @@ D. 備課、批改與回饋占走所有時間</textarea>
 
       const pdfCanvas = document.getElementById('pdfSlideCanvas');
       const htmlCard = document.getElementById('htmlSlideCard');
+      const wrap = document.getElementById('slideFrameWrap');
+      const vpEl = document.getElementById('presenterViewport');
       const notesBar = document.getElementById('presenterNotesBar');
+      const availW = Math.max(320, vpEl.clientWidth - 36);
+      const availH = Math.max(240, vpEl.clientHeight - 36);
 
       if (presenterData.kind === 'pdf' && presenterData.pdfDoc) {
         htmlCard.style.display = 'none';
         pdfCanvas.style.display = 'block';
         notesBar.style.display = 'none';
         const page = await presenterData.pdfDoc.getPage(presenterIndex + 1);
-        const vp = page.getViewport({ scale: document.fullscreenElement ? 2.0 : 1.5 });
-        pdfCanvas.width = vp.width;
-        pdfCanvas.height = vp.height;
-        await page.render({ canvasContext: pdfCanvas.getContext('2d'), viewport: vp }).promise;
+        const baseVp = page.getViewport({ scale: 1.0 });
+        const fitScale = Math.min(availW / baseVp.width, availH / baseVp.height);
+        const cssW = Math.round(baseVp.width * fitScale * presenterZoom);
+        const cssH = Math.round(baseVp.height * fitScale * presenterZoom);
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const renderVp = page.getViewport({ scale: fitScale * presenterZoom * dpr });
+
+        pdfCanvas.width = Math.round(renderVp.width);
+        pdfCanvas.height = Math.round(renderVp.height);
+        pdfCanvas.style.width = `${cssW}px`;
+        pdfCanvas.style.height = `${cssH}px`;
+        wrap.style.width = `${cssW}px`;
+        wrap.style.height = `${cssH}px`;
+
+        await page.render({ canvasContext: pdfCanvas.getContext('2d'), viewport: renderVp }).promise;
         syncPenCanvasSize(pdfCanvas);
       } else if (presenterData.kind === 'deck') {
         pdfCanvas.style.display = 'none';
         htmlCard.style.display = 'flex';
+        const baseW = 960, baseH = 540;
+        const fitScale = Math.min(availW / baseW, availH / baseH);
+        const effScale = fitScale * presenterZoom;
+        const cssW = Math.round(baseW * effScale);
+        const cssH = Math.round(baseH * effScale);
+        wrap.style.width = `${cssW}px`;
+        wrap.style.height = `${cssH}px`;
+        htmlCard.style.width = `${baseW}px`;
+        htmlCard.style.height = `${baseH}px`;
+        htmlCard.style.position = 'absolute';
+        htmlCard.style.top = '0';
+        htmlCard.style.left = '0';
+        htmlCard.style.transform = `scale(${effScale})`;
+
         const s = presenterData.slides[presenterIndex];
         const th = C.SLIDE_THEMES[presenterData.themeKey] || C.SLIDE_THEMES.tech_dark;
         htmlCard.style.background = th.bg;
@@ -2089,7 +2207,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
         } else {
           notesBar.style.display = 'none';
         }
-        syncPenCanvasSize(htmlCard);
+        syncPenCanvasSize(wrap);
       }
     }
 
