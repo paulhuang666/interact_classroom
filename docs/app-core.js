@@ -279,6 +279,7 @@ window.InterActCore = (() => {
         pages,
         rawPdfPart,
         renderPdfPages,
+        pdfDoc: pdf,
       };
     }
 
@@ -516,9 +517,150 @@ table{width:100%;border-collapse:collapse;margin-top:12px;} th,td{border:1px sol
     return 'fnv_' + (h >>> 0).toString(16);
   }
 
+  const SLIDE_THEMES = {
+    tech_dark: {
+      name: '科技深藍（InterAct 經典）',
+      bg: '#0f172a',
+      cardBg: '#1e293b',
+      titleColor: '#f8fafc',
+      textColor: '#cbd5e1',
+      accent: '#818cf8',
+      accentSoft: 'rgba(129, 140, 248, 0.16)',
+      pptxBg: '0F172A',
+      pptxCard: '1E293B',
+      pptxTitle: 'F8FAFC',
+      pptxText: 'CBD5E1',
+      pptxAccent: '818CF8',
+    },
+    academic_blue: {
+      name: '現代學院藍白',
+      bg: '#f8fafc',
+      cardBg: '#ffffff',
+      titleColor: '#1e3a8a',
+      textColor: '#334155',
+      accent: '#2563eb',
+      accentSoft: '#eff6ff',
+      pptxBg: 'F8FAFC',
+      pptxCard: 'FFFFFF',
+      pptxTitle: '1E3A8A',
+      pptxText: '334155',
+      pptxAccent: '2563EB',
+    },
+    clean_mint: {
+      name: '簡約清新淺綠',
+      bg: '#f0fdf4',
+      cardBg: '#ffffff',
+      titleColor: '#065f46',
+      textColor: '#1f2937',
+      accent: '#10b981',
+      accentSoft: '#dcfce7',
+      pptxBg: 'F0FDF4',
+      pptxCard: 'FFFFFF',
+      pptxTitle: '065F46',
+      pptxText: '1F2937',
+      pptxAccent: '10B981',
+    },
+  };
+
+  async function exportDeckToPptx(deck, themeKey = 'tech_dark') {
+    if (!window.PptxGenJS) {
+      throw new Error('PptxGenJS 匯出元件尚未載入完成，請檢查網路連線後重試');
+    }
+    const th = SLIDE_THEMES[themeKey] || SLIDE_THEMES.tech_dark;
+    const pptx = new window.PptxGenJS();
+    pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in (16:9)
+    pptx.author = 'InterAct AI Classroom';
+    pptx.title = deck.title || 'AI 教學簡報';
+
+    const slides = deck.slides || [];
+    slides.forEach((s, idx) => {
+      const slide = pptx.addSlide();
+      slide.background = { color: th.pptxBg };
+
+      // Top accent bar
+      slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.14, fill: { color: th.pptxAccent } });
+
+      if (idx === 0 || s.layout === 'cover') {
+        slide.addText(s.title || deck.title || '教學簡報', {
+          x: 0.9, y: 2.1, w: 11.5, h: 1.6,
+          fontSize: 40, bold: true, color: th.pptxTitle, align: 'center', fontFace: 'Microsoft JhengHei',
+        });
+        if (s.subtitle) {
+          slide.addText(s.subtitle, {
+            x: 1.2, y: 3.9, w: 10.9, h: 1.0,
+            fontSize: 20, color: th.pptxAccent, align: 'center', fontFace: 'Microsoft JhengHei',
+          });
+        }
+        if ((s.bullets || []).length) {
+          slide.addText(s.bullets.join('  ｜  '), {
+            x: 1.2, y: 5.2, w: 10.9, h: 0.6,
+            fontSize: 15, color: th.pptxText, align: 'center', fontFace: 'Microsoft JhengHei',
+          });
+        }
+      } else {
+        // Section tag & Title
+        if (s.tag) {
+          slide.addText(s.tag, {
+            x: 0.7, y: 0.4, w: 4.5, h: 0.38,
+            fontSize: 13, bold: true, color: th.pptxAccent, fontFace: 'Microsoft JhengHei',
+          });
+        }
+        slide.addText(s.title || `第 ${idx + 1} 頁`, {
+          x: 0.7, y: s.tag ? 0.78 : 0.48, w: 11.9, h: 0.85,
+          fontSize: 28, bold: true, color: th.pptxTitle, fontFace: 'Microsoft JhengHei',
+        });
+
+        const hasImg = s.images && s.images.length > 0;
+        const bulletW = hasImg ? 6.6 : 11.7;
+        const bullets = (s.bullets || []).map((b) => ({
+          text: String(b),
+          options: { bullet: true, breakLine: true, paraSpaceAfter: 10 },
+        }));
+
+        if (bullets.length) {
+          slide.addText(bullets, {
+            x: 0.75, y: 1.8, w: bulletW, h: s.interaction_prompt ? 3.8 : 4.9,
+            fontSize: 18, color: th.pptxText, valign: 'top', fontFace: 'Microsoft JhengHei',
+          });
+        }
+
+        if (hasImg) {
+          try {
+            slide.addImage({ data: s.images[0], x: 7.65, y: 1.8, w: 5.0, h: 3.6, sizing: { type: 'contain', w: 5.0, h: 3.6 } });
+          } catch (_) {}
+        }
+
+        if (s.interaction_prompt) {
+          slide.addShape(pptx.ShapeType.roundRect, {
+            x: 0.7, y: 5.75, w: 11.9, h: 1.05,
+            fill: { color: th.pptxCard }, line: { color: th.pptxAccent, width: 1.5 },
+          });
+          slide.addText(`🎯 課堂互動提問：${s.interaction_prompt}`, {
+            x: 0.95, y: 5.9, w: 11.4, h: 0.75,
+            fontSize: 16, bold: true, color: th.pptxAccent, fontFace: 'Microsoft JhengHei',
+          });
+        }
+      }
+
+      // Page number footer
+      slide.addText(`${idx + 1} / ${slides.length}`, {
+        x: 11.6, y: 7.02, w: 1.2, h: 0.3,
+        fontSize: 11, color: th.pptxText, align: 'right',
+      });
+
+      if (s.speaker_notes) {
+        slide.addNotes(s.speaker_notes);
+      }
+    });
+
+    const safeName = (deck.title || 'InterAct_Slides').replace(/[\\/:*?"<>|]/g, '_').slice(0, 50);
+    await pptx.writeFile({ fileName: `${safeName}.pptx` });
+  }
+
   return {
     FUN_GROUP_NAMES,
     GROUP_COLORS,
+    SLIDE_THEMES,
     esc,
     genId,
     genRoomCode,
@@ -532,5 +674,6 @@ table{width:100%;border-collapse:collapse;margin-top:12px;} th,td{border:1px sol
     parsePageRange,
     extractTeachingDocument,
     buildMaterialPayloadForAI,
+    exportDeckToPptx,
   };
 })();

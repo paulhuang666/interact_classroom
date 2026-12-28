@@ -9,6 +9,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
   <script>
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -38,8 +39,24 @@
   </header>
 
   <main class="teacher-layout">
-    <section class="stage-panel">
-      <div class="danmaku-layer" id="danmakuLayer"></div>
+    <section class="stage-panel" id="stagePanel">
+      <!-- Top Stage Mode Switcher (Interactive Dashboard vs. PDF/PPTX/AI Presentation Mode) -->
+      <div id="stageModeBar" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:var(--surface-2);border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap;z-index:30;">
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm btn-primary" id="tabInteractBtn" onclick="switchStageMode('interact')">📊 即時互動看板</button>
+          <button class="btn btn-sm" id="tabPresenterBtn" onclick="switchStageMode('presenter')">🖥️ 教材簡報上課</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input type="file" id="presenterFileInput" accept=".pdf,.pptx,.ppt,.docx,.txt,.md,image/*" style="display:none;" onchange="if(this.files[0]) openTeachingMaterialToPresent(this.files[0])" />
+          <button class="btn btn-sm" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 上課</button>
+          <button class="btn btn-sm btn-accent" onclick="openModal('aiDeckModal')">🎨 AI 教材做簡報</button>
+          <button class="btn btn-sm" id="fullscreenBtn" onclick="toggleStageFullscreen()">⛶ 全螢幕</button>
+        </div>
+      </div>
+
+      <div class="danmaku-layer" id="danmakuLayer" style="top:54px;"></div>
+
+      <!-- Mode A: Interactive Results Stage -->
       <div class="stage-body" id="stageBody">
         <div style="text-align:center;padding:56px 20px;max-width:680px;margin:0 auto;">
           <div style="font-size:52px;margin-bottom:12px;">🎯</div>
@@ -49,10 +66,61 @@
             點擊右上角 <strong>⚙️ 系統設定</strong> 填入您的 Supabase Project ID 與 Publishable Key，全班手機掃 QR Code 即可跨網路即時互動。
           </p>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-            <button class="btn btn-primary" onclick="openModal('settingsModal')">⚙️ 連線設定（Supabase / Gemini）</button>
-            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 教材出題（PDF / PPTX / 截圖）</button>
+            <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 上課</button>
+            <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 AI 教材做簡報</button>
+            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 教材出題</button>
             <button class="btn" onclick="openModal('textPollModal')">📝 立即文字派題</button>
             <button class="btn" onclick="openCameraModal()">📷 全班相機 AI 辨識</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode B: Fullscreen-Capable PDF / PPTX / AI Slide Presenter Stage -->
+      <div id="presenterStage" style="display:none;flex:1;flex-direction:column;background:#0f172a;position:relative;overflow:hidden;">
+        <div id="presenterViewport" style="flex:1;display:flex;align-items:center;justify-content:center;padding:16px;position:relative;overflow:hidden;">
+          <!-- Empty state when no file loaded yet -->
+          <div id="presenterEmpty" style="text-align:center;color:#e2e8f0;max-width:520px;padding:28px;">
+            <div style="font-size:54px;margin-bottom:10px;">🖥️</div>
+            <h3 style="font-size:22px;margin-bottom:8px;">開啟教材直接上課（支援全螢幕與畫筆標註）</h3>
+            <p style="color:#94a3b8;font-size:14px;margin-bottom:20px;">支援直接放映 <strong>PDF 講義</strong>、<strong>PPTX 簡報</strong>，或使用 <strong>AI 教材做簡報</strong> 一鍵生成高互動投影片並匯出 `.pptx`！</p>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 選擇 PDF / PPTX 上課</button>
+              <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 AI 教材一鍵做簡報</button>
+            </div>
+          </div>
+
+          <!-- Slide Display Surface + Pen Canvas Overlay -->
+          <div id="slideFrameWrap" style="display:none;position:relative;max-width:100%;max-height:100%;align-items:center;justify-content:center;">
+            <canvas id="pdfSlideCanvas" style="display:none;max-width:100%;max-height:calc(100vh - 210px);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.45);background:#fff;"></canvas>
+            <div id="htmlSlideCard" style="display:none;width:min(960px, 94vw, calc((100vh - 255px) * 16 / 9));aspect-ratio:16/9;border-radius:14px;box-shadow:0 18px 46px rgba(0,0,0,.5);overflow:auto;position:relative;flex-direction:column;justify-content:space-between;padding:30px 38px;"></div>
+            <canvas id="slidePenCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:15;border-radius:10px;"></canvas>
+          </div>
+        </div>
+
+        <!-- Optional Teacher Speaker Notes Bar -->
+        <div id="presenterNotesBar" style="display:none;background:#1e293b;color:#cbd5e1;font-size:12.5px;padding:7px 16px;border-top:1px solid #334155;">
+          <strong style="color:#a5b4fc;">🗣️ 講者備忘稿：</strong><span id="presenterNotesText"></span>
+        </div>
+
+        <!-- Presenter Control Toolbar -->
+        <div id="presenterToolbar" style="display:none;background:#0b1120;color:#e2e8f0;padding:10px 16px;border-top:1px solid #1e293b;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button class="btn btn-sm" onclick="presenterPrev()">◀ 上一頁</button>
+            <span id="presenterPageCounter" style="font-weight:800;font-size:13.5px;min-width:74px;text-align:center;color:#f8fafc;">1 / 1</span>
+            <button class="btn btn-sm" onclick="presenterNext()">下一頁 ▶</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-sm" id="penToggleBtn" onclick="toggleSlidePen()">✏️ 畫筆：關</button>
+            <button class="btn btn-sm" onclick="clearSlidePen()">🧹 清除筆跡</button>
+            <select id="slideThemeSelect" onchange="changeSlideTheme(this.value)" style="padding:4px 8px;font-size:12px;display:none;">
+              <option value="tech_dark">🌌 科技深藍</option>
+              <option value="academic_blue">📘 學院藍白</option>
+              <option value="clean_mint">🌿 清新淺綠</option>
+            </select>
+            <button class="btn btn-sm btn-primary" onclick="pushCurrentSlideToPinboard()" title="將目前畫面推送到全班手機上讓學生標註重點">📌 推本頁給全班畫板</button>
+            <button class="btn btn-sm btn-accent" onclick="aiQuizFromCurrentSlide()" title="直接針對目前這頁內容讓 AI 出題">✨ 本頁 AI 出題</button>
+            <button class="btn btn-sm btn-success" id="exportPptxBtn" style="display:none;" onclick="downloadCurrentDeckPptx()">📥 下載 .pptx</button>
+            <button class="btn btn-sm" onclick="toggleStageFullscreen()">⛶ 全螢幕</button>
           </div>
         </div>
       </div>
@@ -106,6 +174,8 @@
       <div class="card">
         <div class="card-title"><span>🧰 課堂工具與語言輔助</span></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="btn btn-sm" onclick="document.getElementById('presenterFileInput').click()">📂 開啟教材上課</button>
+          <button class="btn btn-sm btn-accent" onclick="openModal('aiDeckModal')">🎨 AI 做簡報</button>
           <button class="btn btn-sm" onclick="pickRandomStudent()">🎲 星空抽籤</button>
           <button class="btn btn-sm" onclick="toggleTimerWidget()">⏱️ 計時器</button>
           <button class="btn btn-sm" onclick="openModal('subtitleModal')">🎙️ 字幕 / 口譯</button>
@@ -296,6 +366,61 @@ D. 備課、批改與回饋占走所有時間</textarea>
         </div>
         <div id="aiGenQuestions" style="font-size:13.5px;display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;"></div>
         <button class="btn btn-primary" style="width:100%;margin-top:12px;padding:11px;font-size:14.5px;" onclick="pushGeneratedQuiz()">🚀 整份題組一次發布給全班</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AI Slide Deck Generator (Material -> Presentation + .pptx Export) -->
+  <div class="modal-backdrop" id="aiDeckModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>🎨 AI 教材一鍵製作教學簡報（可全螢幕放映 &amp; 下載 .pptx）</h3>
+        <button class="btn btn-sm" onclick="closeModal('aiDeckModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>📂 上傳參考教材檔案（選填：支援 <code>.pdf</code>、<code>.pptx</code>、<code>.docx</code>、<code>.txt</code> 或圖片）</label>
+        <input type="file" id="aiDeckFileInput" accept=".pdf,.pptx,.ppt,.docx,.txt,.md,image/*" onchange="if(this.files[0]) loadAiDeckSourceFile(this.files[0])" />
+        <div id="aiDeckFileStatus" style="display:none;margin-top:6px;font-size:12.5px;font-weight:700;color:var(--primary);"></div>
+      </div>
+      <div class="form-group">
+        <label>✏️ 教學主題、課文重點或簡報需求</label>
+        <textarea id="aiDeckPromptInput" rows="3" placeholder="例如：請將這份光合作用教材做成適合高一學生的高互動教學簡報，包含生活情境導入、核心原理圖解與 2 題課堂即時互動提問..."></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;" class="form-group">
+        <div>
+          <label>簡報張數</label>
+          <select id="aiDeckCount">
+            <option value="6">6 張（精簡重點）</option>
+            <option value="8" selected>8 張（標準一節課）</option>
+            <option value="10">10 張（完整詳解）</option>
+            <option value="12">12 張（深度單元）</option>
+          </select>
+        </div>
+        <div>
+          <label>視覺配色風格</label>
+          <select id="aiDeckTheme">
+            <option value="tech_dark">🌌 科技深藍（InterAct 經典）</option>
+            <option value="academic_blue">📘 現代學院藍白</option>
+            <option value="clean_mint">🌿 簡約清新淺綠</option>
+          </select>
+        </div>
+        <div>
+          <label>教學設計架構</label>
+          <select id="aiDeckStructure">
+            <option value="INTERACT 高互動教學法（導入→先思考→核心講解→同儕討論→檢核→遷移）">INTERACT 高互動架構（含提問頁）</option>
+            <option value="系統化教學重點摘要簡報">系統化重點摘要簡報</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-accent" style="width:100%;padding:11px;font-size:14.5px;margin-bottom:12px;" id="aiDeckGenBtn" onclick="runAIGenerateDeck()">✨ 呼叫 AI 自動生成教學簡報</button>
+      <div id="aiDeckPreviewBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+        <div style="font-weight:800;font-size:15.5px;margin-bottom:10px;" id="aiDeckPreviewTitle"></div>
+        <div id="aiDeckSlideList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;margin-bottom:12px;"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-primary" style="flex:1;padding:11px;" onclick="presentGeneratedDeck(false)">▶️ 立即進入「教材簡報」上課</button>
+          <button class="btn btn-accent" style="flex:1;padding:11px;" onclick="presentGeneratedDeck(true)">⛶ 直接全螢幕放映上課</button>
+          <button class="btn btn-success" style="padding:11px 18px;" onclick="downloadCurrentDeckPptx()">📥 下載 .pptx</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1697,6 +1822,415 @@ D. 備課、批改與回饋占走所有時間</textarea>
     function copyJoinUrl() { navigator.clipboard.writeText(getStudentJoinUrl()); alert('已複製學生加入連結！'); }
     function openModal(id) { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    // =========================================================================
+    // Classroom Material Presenter (PDF / PPTX / AI Deck) + Fullscreen + Pen
+    // =========================================================================
+    let stageMode = 'interact'; // 'interact' | 'presenter'
+    let presenterData = null;   // { kind: 'pdf'|'deck', title, total, pdfDoc?, slides?, themeKey }
+    let presenterIndex = 0;     // 0-based page/slide index
+    let penEnabled = false;
+    let penDrawing = false;
+    let aiDeckSourceDoc = null;
+    let generatedDeck = null;
+
+    function switchStageMode(mode) {
+      stageMode = mode;
+      const isPres = mode === 'presenter';
+      document.getElementById('stageBody').style.display = isPres ? 'none' : 'block';
+      document.getElementById('presenterStage').style.display = isPres ? 'flex' : 'none';
+      document.getElementById('tabInteractBtn').className = isPres ? 'btn btn-sm' : 'btn btn-sm btn-primary';
+      document.getElementById('tabPresenterBtn').className = isPres ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      if (isPres && presenterData) renderCurrentSlide();
+    }
+
+    async function toggleStageFullscreen() {
+      const panel = document.getElementById('stagePanel');
+      try {
+        if (!document.fullscreenElement) {
+          if (stageMode !== 'presenter' && presenterData) switchStageMode('presenter');
+          await panel.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (e) {
+        alert('無法切換全螢幕：' + (e.message || e));
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFs = Boolean(document.fullscreenElement);
+      document.getElementById('fullscreenBtn').textContent = isFs ? '✕ 退出全螢幕' : '⛶ 全螢幕';
+      const pdfCanvas = document.getElementById('pdfSlideCanvas');
+      pdfCanvas.style.maxHeight = isFs ? 'calc(100vh - 135px)' : 'calc(100vh - 210px)';
+      if (stageMode === 'presenter' && presenterData) {
+        setTimeout(() => renderCurrentSlide(), 120);
+      }
+    });
+
+    document.addEventListener('keydown', (ev) => {
+      if (stageMode !== 'presenter' || !presenterData) return;
+      const tag = (ev.target && ev.target.tagName) || '';
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+      if (ev.key === 'ArrowRight' || ev.key === 'PageDown' || ev.key === ' ') {
+        ev.preventDefault();
+        presenterNext();
+      } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
+        ev.preventDefault();
+        presenterPrev();
+      }
+    });
+
+    async function openTeachingMaterialToPresent(file) {
+      switchStageMode('presenter');
+      const emptyEl = document.getElementById('presenterEmpty');
+      emptyEl.style.display = 'block';
+      emptyEl.innerHTML = `<div style="font-size:44px;margin-bottom:8px;">⏳</div><h3>正在載入「${C.esc(file.name)}」...</h3><p style="color:#94a3b8;margin-top:6px;">請稍候</p>`;
+      document.getElementById('slideFrameWrap').style.display = 'none';
+      document.getElementById('presenterToolbar').style.display = 'none';
+
+      try {
+        const doc = await C.extractTeachingDocument(file);
+        if (doc.kind === 'pdf' && doc.pdfDoc) {
+          presenterData = {
+            kind: 'pdf',
+            title: doc.fileName,
+            total: doc.totalPages,
+            pdfDoc: doc.pdfDoc,
+            pages: doc.pages,
+            themeKey: 'tech_dark',
+          };
+        } else {
+          // Convert PPTX / DOCX / Image / TXT into interactive slide deck
+          const slides = doc.pages.map((p, idx) => {
+            const lines = (p.text || '').split('\n').map((s) => s.trim()).filter(Boolean);
+            const notesIdx = lines.findIndex((l) => l.startsWith('[講者備忘稿]'));
+            let notes = '';
+            if (notesIdx !== -1) {
+              notes = lines.splice(notesIdx).join(' ').replace('[講者備忘稿]', '').trim();
+            }
+            const title = lines.length ? lines[0].slice(0, 80) : `${doc.fileName} — 第 ${idx + 1} 頁`;
+            const bullets = lines.slice(1, 9);
+            return {
+              layout: idx === 0 && !p.images?.length && bullets.length <= 2 ? 'cover' : 'content',
+              tag: `${doc.kind.toUpperCase()} ｜ 第 ${idx + 1} 頁`,
+              title,
+              subtitle: idx === 0 ? bullets.join(' ｜ ') : '',
+              bullets: idx === 0 && !p.images?.length && bullets.length <= 2 ? [] : bullets,
+              images: p.images || [],
+              speaker_notes: notes,
+              interaction_prompt: '',
+            };
+          });
+          presenterData = {
+            kind: 'deck',
+            title: doc.fileName.replace(/\.(pptx|docx|txt|md)$/i, ''),
+            total: slides.length,
+            slides,
+            themeKey: 'tech_dark',
+          };
+        }
+        presenterIndex = 0;
+        emptyEl.style.display = 'none';
+        document.getElementById('slideFrameWrap').style.display = 'flex';
+        document.getElementById('presenterToolbar').style.display = 'flex';
+        document.getElementById('slideThemeSelect').style.display = presenterData.kind === 'deck' ? 'inline-block' : 'none';
+        document.getElementById('exportPptxBtn').style.display = presenterData.kind === 'deck' ? 'inline-flex' : 'none';
+        await renderCurrentSlide();
+      } catch (e) {
+        alert('開啟教材失敗：' + (e.message || e));
+      } finally {
+        document.getElementById('presenterFileInput').value = '';
+      }
+    }
+
+    async function renderCurrentSlide() {
+      if (!presenterData) return;
+      clearSlidePen();
+      const total = presenterData.total;
+      presenterIndex = Math.max(0, Math.min(total - 1, presenterIndex));
+      document.getElementById('presenterPageCounter').textContent = `${presenterIndex + 1} / ${total}`;
+
+      const pdfCanvas = document.getElementById('pdfSlideCanvas');
+      const htmlCard = document.getElementById('htmlSlideCard');
+      const notesBar = document.getElementById('presenterNotesBar');
+
+      if (presenterData.kind === 'pdf' && presenterData.pdfDoc) {
+        htmlCard.style.display = 'none';
+        pdfCanvas.style.display = 'block';
+        notesBar.style.display = 'none';
+        const page = await presenterData.pdfDoc.getPage(presenterIndex + 1);
+        const vp = page.getViewport({ scale: document.fullscreenElement ? 2.0 : 1.5 });
+        pdfCanvas.width = vp.width;
+        pdfCanvas.height = vp.height;
+        await page.render({ canvasContext: pdfCanvas.getContext('2d'), viewport: vp }).promise;
+        syncPenCanvasSize(pdfCanvas);
+      } else if (presenterData.kind === 'deck') {
+        pdfCanvas.style.display = 'none';
+        htmlCard.style.display = 'flex';
+        const s = presenterData.slides[presenterIndex];
+        const th = C.SLIDE_THEMES[presenterData.themeKey] || C.SLIDE_THEMES.tech_dark;
+        htmlCard.style.background = th.bg;
+        htmlCard.style.color = th.textColor;
+        htmlCard.style.borderTop = `8px solid ${th.accent}`;
+
+        const hasImg = s.images && s.images.length > 0;
+        let inner = '';
+        if (s.layout === 'cover') {
+          inner = `
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px;">
+              <div style="font-size:14px;font-weight:800;letter-spacing:2px;color:${th.accent};text-transform:uppercase;">${C.esc(s.tag || 'INTERACT AI PRESENTATION')}</div>
+              <h1 style="font-size:40px;line-height:1.28;color:${th.titleColor};max-width:820px;">${C.esc(s.title)}</h1>
+              ${s.subtitle ? `<p style="font-size:20px;color:${th.accent};max-width:740px;">${C.esc(s.subtitle)}</p>` : ''}
+              ${(s.bullets || []).length ? `<div style="margin-top:8px;font-size:15px;opacity:.88;">${s.bullets.map((b) => C.esc(b)).join('  ｜  ')}</div>` : ''}
+            </div>`;
+        } else {
+          inner = `
+            <div>
+              ${s.tag ? `<div style="font-size:13px;font-weight:800;color:${th.accent};margin-bottom:4px;">${C.esc(s.tag)}</div>` : ''}
+              <h2 style="font-size:30px;line-height:1.28;color:${th.titleColor};margin-bottom:18px;">${C.esc(s.title)}</h2>
+              <div style="display:grid;grid-template-columns:${hasImg ? '1.15fr 1fr' : '1fr'};gap:22px;align-items:start;">
+                <ul style="margin-left:22px;font-size:19px;line-height:1.75;color:${th.textColor};">
+                  ${(s.bullets || []).map((b) => `<li style="margin-bottom:8px;">${C.esc(b)}</li>`).join('') || '<li>（本頁為圖表展示頁）</li>'}
+                </ul>
+                ${hasImg ? `<div style="text-align:center;"><img src="${s.images[0]}" style="max-width:100%;max-height:310px;border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.25);" /></div>` : ''}
+              </div>
+            </div>
+            ${s.interaction_prompt ? `
+              <div style="background:${th.accentSoft};border:1.5px solid ${th.accent};border-radius:12px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div style="font-size:15.5px;font-weight:700;color:${th.titleColor};">🎯 課堂互動提問：${C.esc(s.interaction_prompt)}</div>
+                <button class="btn btn-sm btn-primary" style="white-space:nowrap;" onclick="pushSlideInteractionPrompt()">🚀 派發這題給全班</button>
+              </div>` : ''}`;
+        }
+
+        htmlCard.innerHTML = inner + `<div style="font-size:12px;opacity:.65;display:flex;justify-content:space-between;margin-top:10px;"><span>${C.esc(presenterData.title)}</span><span>${presenterIndex + 1} / ${total}</span></div>`;
+
+        if (s.speaker_notes) {
+          notesBar.style.display = 'block';
+          document.getElementById('presenterNotesText').textContent = s.speaker_notes;
+        } else {
+          notesBar.style.display = 'none';
+        }
+        syncPenCanvasSize(htmlCard);
+      }
+    }
+
+    function presenterPrev() { if (presenterData && presenterIndex > 0) { presenterIndex--; renderCurrentSlide(); } }
+    function presenterNext() { if (presenterData && presenterIndex < presenterData.total - 1) { presenterIndex++; renderCurrentSlide(); } }
+    function changeSlideTheme(val) { if (presenterData) { presenterData.themeKey = val; renderCurrentSlide(); } }
+
+    async function pushSlideInteractionPrompt() {
+      if (!presenterData || presenterData.kind !== 'deck') return;
+      const s = presenterData.slides[presenterIndex];
+      if (!s?.interaction_prompt) return;
+      await pushActivity({ type: 'open', title: s.interaction_prompt, prompt: `出自簡報：${s.title}`, options: [], questions: [] });
+      if (document.fullscreenElement) await document.exitFullscreen();
+      switchStageMode('interact');
+    }
+
+    // ---- Annotation Pen on Slides ----
+    function syncPenCanvasSize(targetEl) {
+      const pen = document.getElementById('slidePenCanvas');
+      const rect = targetEl.getBoundingClientRect();
+      pen.width = Math.max(1, Math.round(rect.width));
+      pen.height = Math.max(1, Math.round(rect.height));
+    }
+    function toggleSlidePen() {
+      penEnabled = !penEnabled;
+      const pen = document.getElementById('slidePenCanvas');
+      pen.style.pointerEvents = penEnabled ? 'auto' : 'none';
+      pen.style.cursor = penEnabled ? 'crosshair' : 'default';
+      document.getElementById('penToggleBtn').textContent = penEnabled ? '✏️ 畫筆：開（紅筆）' : '✏️ 畫筆：關';
+      document.getElementById('penToggleBtn').className = penEnabled ? 'btn btn-sm btn-danger' : 'btn btn-sm';
+    }
+    function clearSlidePen() {
+      const pen = document.getElementById('slidePenCanvas');
+      pen.getContext('2d').clearRect(0, 0, pen.width, pen.height);
+    }
+    (function bindSlidePenEvents() {
+      const pen = document.getElementById('slidePenCanvas');
+      const ctx = pen.getContext('2d');
+      const getPos = (e) => {
+        const r = pen.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: (clientX - r.left) * (pen.width / r.width), y: (clientY - r.top) * (pen.height / r.height) };
+      };
+      const start = (e) => {
+        if (!penEnabled) return;
+        e.preventDefault();
+        penDrawing = true;
+        const p = getPos(e);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+      };
+      const move = (e) => {
+        if (!penEnabled || !penDrawing) return;
+        e.preventDefault();
+        const p = getPos(e);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      };
+      const end = () => { penDrawing = false; };
+      pen.addEventListener('mousedown', start);
+      pen.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', end);
+      pen.addEventListener('touchstart', start, { passive: false });
+      pen.addEventListener('touchmove', move, { passive: false });
+      window.addEventListener('touchend', end);
+    })();
+
+    async function pushCurrentSlideToPinboard() {
+      if (!presenterData) return;
+      let imgData = null;
+      let slideTitle = `${presenterData.title} — 第 ${presenterIndex + 1} 頁標註`;
+      if (presenterData.kind === 'pdf') {
+        imgData = document.getElementById('pdfSlideCanvas').toDataURL('image/jpeg', 0.8);
+      } else {
+        const s = presenterData.slides[presenterIndex];
+        slideTitle = `${s.title}（請標註重點）`;
+        if (s.images && s.images[0]) imgData = s.images[0];
+      }
+      await pushActivity({ type: 'draw', title: slideTitle, prompt: '請在畫面上點擊標註你認為最重要的地方或疑問處！', options: [], image_data: imgData, questions: [] });
+      if (document.fullscreenElement) await document.exitFullscreen();
+      switchStageMode('interact');
+    }
+
+    function aiQuizFromCurrentSlide() {
+      if (!presenterData) return;
+      let text = '';
+      if (presenterData.kind === 'pdf') {
+        text = presenterData.pages?.[presenterIndex]?.text || `教材：${presenterData.title} 第 ${presenterIndex + 1} 頁`;
+      } else {
+        const s = presenterData.slides[presenterIndex];
+        text = `【${s.title}】\n${(s.bullets || []).join('\n')}\n${s.speaker_notes || ''}`.trim();
+      }
+      if (document.fullscreenElement) document.exitFullscreen();
+      document.getElementById('aiMaterialText').value = text;
+      openModal('aiQuizModal');
+    }
+
+    // =========================================================================
+    // AI Material -> Presentation Deck Generator + .pptx Export
+    // =========================================================================
+    async function loadAiDeckSourceFile(file) {
+      const st = document.getElementById('aiDeckFileStatus');
+      st.style.display = 'block';
+      st.textContent = `⏳ 正在解析教材「${file.name}」...`;
+      try {
+        aiDeckSourceDoc = await C.extractTeachingDocument(file, (msg) => { st.textContent = `⏳ ${msg}`; });
+        const totalChars = aiDeckSourceDoc.pages.reduce((a, p) => a + (p.text || '').length, 0);
+        st.textContent = `✅ 已載入「${aiDeckSourceDoc.fileName}」（共 ${aiDeckSourceDoc.totalPages} ${aiDeckSourceDoc.unitLabel}，擷取 ${totalChars.toLocaleString()} 字）`;
+      } catch (e) {
+        aiDeckSourceDoc = null;
+        st.textContent = '❌ 解析失敗：' + (e.message || e);
+      }
+    }
+
+    async function runAIGenerateDeck() {
+      const btn = document.getElementById('aiDeckGenBtn');
+      const promptInput = document.getElementById('aiDeckPromptInput').value.trim();
+      if (!aiDeckSourceDoc && !promptInput) {
+        return alert('請上傳教材檔案（PDF / PPTX / DOCX），或在文字框輸入教學主題與重點！');
+      }
+      btn.disabled = true;
+      btn.textContent = '🤖 AI 正在設計整份高互動教學簡報...';
+      try {
+        const count = parseInt(document.getElementById('aiDeckCount').value, 10) || 8;
+        const themeKey = document.getElementById('aiDeckTheme').value;
+        const structure = document.getElementById('aiDeckStructure').value;
+        const payload = await C.buildMaterialPayloadForAI(aiDeckSourceDoc, '');
+        const sourceText = [
+          aiDeckSourceDoc ? `參考教材檔名：${aiDeckSourceDoc.fileName}` : '',
+          promptInput ? `教師需求與主題：\n${promptInput}` : '',
+          payload.combinedText ? `教材擷取內容：\n${payload.combinedText.slice(0, 26000)}` : '',
+        ].filter(Boolean).join('\n\n');
+
+        if (cfg.geminiKey) {
+          const prompt = [
+            `你是台灣頂尖的數位教學設計與簡報專家。請根據以下教材內容，設計一份共 ${count} 張投影片的高品質課堂教學簡報（繁體中文、台灣用語）。`,
+            `教學架構：${structure}。`,
+            `設計原則：第 1 張為封面（layout 設為 "cover"，含 title 與 subtitle）；中間各張為重點講解（layout 設為 "content"，每張 3~5 個精簡條列 bullets，避免大段文字），且至少安排 2~3 張在 interaction_prompt 欄位放入具體的「課堂即時互動提問」；每張附上 speaker_notes（老師口語講解提示）。`,
+            `請嚴格回傳純 JSON，格式如下：`,
+            `{"title":"簡報總標題","slides":[{"layout":"cover","tag":"單元導入","title":"主標題","subtitle":"副標題","bullets":["重點1","重點2"],"interaction_prompt":"","speaker_notes":"講者備忘稿"}]}`,
+            `\n=== 教材內容 ===\n${sourceText}`,
+          ].join('\n');
+          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, payload.mediaParts, { jsonMode: true });
+          const parsed = C.parseJsonFromLlm(raw);
+          generatedDeck = {
+            kind: 'deck',
+            title: parsed.title || 'AI 教學簡報',
+            total: (parsed.slides || []).length,
+            slides: parsed.slides || [],
+            themeKey,
+            source: 'gemini',
+          };
+        } else {
+          const topic = (aiDeckSourceDoc?.fileName || promptInput.slice(0, 22) || 'AI 高互動教學').replace(/\.(pdf|pptx|docx|txt|md)$/i, '');
+          const demoSlides = [
+            { layout: 'cover', tag: 'INTERACT 教學簡報', title: topic, subtitle: '以學生為中心的高互動探究課堂', bullets: ['學習目標', '核心探究', '即時互動檢核'], interaction_prompt: '', speaker_notes: '歡迎同學進入今天的課程，請先掃描右側 QR Code 加入場次。' },
+            { layout: 'content', tag: 'I / N 學習意圖與動機', title: '為什麼我們要學這個主題？', bullets: ['連結日常生活中的真實現象與挑戰', '釐清本節課要解決的關鍵問題', '設定個人本堂課的學習檢核點'], interaction_prompt: '用一個關鍵詞說說你對今天主題的第一印象？', speaker_notes: '先讓學生透過即時文字雲暖身，喚起先備知識。' },
+            { layout: 'content', tag: 'T / E 先思考與同儕交換', title: '核心觀念與架構拆解', bullets: ['重點一：掌握核心定義與關鍵條件', '重點二：比較常見迷思與正確概念差異', '重點三：觀察教材中的實證案例與數據'], interaction_prompt: '你認為這三個重點中，哪一個最容易被誤解？為什麼？', speaker_notes: '給全班 2 分鐘先獨立思考作答，再挑選兩位不同觀點同學分享。' },
+            { layout: 'content', tag: 'A / C AI 輔助與理解檢核', title: '情境應用與隨堂診斷', bullets: ['將剛學到的原則套用到新情境中', '透過即時投票檢查全班理解落差', '針對分歧選項進行立即補救說明'], interaction_prompt: '', speaker_notes: '可點擊下方工具列「本頁 AI 出題」直接派發隨堂小測驗。' },
+            { layout: 'content', tag: 'T 遷移應用與課後反思', title: '本節重點回顧與行動任務', bullets: ['一句話總結今天最有收穫的核心觀念', '思考如何應用在下一單元或專題中', '完成 Exit Ticket 留下今天的學習證據'], interaction_prompt: '今天這堂課你最想帶走的一個重點是什麼？', speaker_notes: '最後開啟 Exit Ticket 並產生整節課互動報告。' },
+          ].slice(0, count);
+          generatedDeck = { kind: 'deck', title: `${topic} — 教學簡報`, total: demoSlides.length, slides: demoSlides, themeKey, source: 'local_demo' };
+        }
+
+        // Attach any embedded images from source PPTX to matching content slides if available
+        if (aiDeckSourceDoc && aiDeckSourceDoc.kind === 'pptx') {
+          const allImgs = aiDeckSourceDoc.pages.flatMap((p) => p.images || []);
+          let imgCursor = 0;
+          for (let i = 1; i < generatedDeck.slides.length && imgCursor < allImgs.length; i++) {
+            if (!generatedDeck.slides[i].images?.length) {
+              generatedDeck.slides[i].images = [allImgs[imgCursor++]];
+            }
+          }
+        }
+
+        document.getElementById('aiDeckPreviewTitle').textContent = `🎞️ ${generatedDeck.title}（共 ${generatedDeck.slides.length} 張 ｜ ${generatedDeck.source === 'gemini' ? '✨ Gemini AI 生成' : '離線示範簡報'}）`;
+        document.getElementById('aiDeckSlideList').innerHTML = generatedDeck.slides.map((s, idx) => `
+          <div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;">
+            <strong>P${idx + 1}. ${C.esc(s.title)}</strong> ${s.tag ? `<span class="badge badge-indigo" style="margin-left:6px;font-size:11px;">${C.esc(s.tag)}</span>` : ''}
+            ${s.interaction_prompt ? `<div style="color:#4f46e5;font-size:12px;margin-top:3px;">🎯 互動題：${C.esc(s.interaction_prompt)}</div>` : ''}
+          </div>`).join('');
+        document.getElementById('aiDeckPreviewBox').style.display = 'block';
+      } catch (e) {
+        alert('AI 生成簡報失敗：' + (e.message || e));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ 呼叫 AI 自動生成教學簡報';
+      }
+    }
+
+    async function presentGeneratedDeck(goFullscreen = false) {
+      if (!generatedDeck) return;
+      presenterData = generatedDeck;
+      presenterIndex = 0;
+      closeModal('aiDeckModal');
+      switchStageMode('presenter');
+      document.getElementById('presenterEmpty').style.display = 'none';
+      document.getElementById('slideFrameWrap').style.display = 'flex';
+      document.getElementById('presenterToolbar').style.display = 'flex';
+      document.getElementById('slideThemeSelect').style.display = 'inline-block';
+      document.getElementById('slideThemeSelect').value = presenterData.themeKey || 'tech_dark';
+      document.getElementById('exportPptxBtn').style.display = 'inline-flex';
+      await renderCurrentSlide();
+      if (goFullscreen) await toggleStageFullscreen();
+    }
+
+    async function downloadCurrentDeckPptx() {
+      const deck = generatedDeck || (presenterData && presenterData.kind === 'deck' ? presenterData : null);
+      if (!deck) return alert('目前沒有可匯出的簡報內容');
+      try {
+        await C.exportDeckToPptx(deck, deck.themeKey || 'tech_dark');
+      } catch (e) {
+        alert('匯出 PPTX 失敗：' + (e.message || e));
+      }
+    }
 
     // Auto-reconnect & ensure session row exists when teacher switches back to tab
     document.addEventListener('visibilitychange', () => {
