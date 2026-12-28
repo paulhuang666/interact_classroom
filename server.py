@@ -20,6 +20,8 @@ import socket
 import string
 import time
 import uuid
+import xml.etree.ElementTree as ET
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -250,12 +252,106 @@ def decode_data_url(data_url: str) -> tuple[bytes, str]:
     if "," in data_url:
         header, b64 = data_url.split(",", 1)
         mime = "image/jpeg"
-        if "image/png" in header:
+        if "application/pdf" in header:
+            mime = "application/pdf"
+        elif "image/png" in header:
             mime = "image/png"
         elif "image/webp" in header:
             mime = "image/webp"
         return base64.b64decode(b64), mime
     return base64.b64decode(data_url), "image/jpeg"
+
+
+def extract_pptx_from_bytes(raw_bytes: bytes) -> tuple[str, List[tuple[bytes, str]]]:
+    slide_texts: List[str] = []
+    media_parts: List[tuple[bytes, str]] = []
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+        slides = []
+        for name in zf.namelist():
+            if name.startswith("ppt/slides/slide") and name.endswith(".xml"):
+                num_str = name.replace("ppt/slides/slide", "").replace(".xml", "")
+                if num_str.isdigit():
+                    slides.append((int(num_str), name))
+        slides.sort(key=lambda x: x[0])
+        for idx, (snum, sname) in enumerate(slides, 1):
+            root = ET.fromstring(zf.read(sname))
+            paras = []
+            for p in root.iter():
+                if p.tag.endswith("}p"):
+                    runs = [t.text for t in p.iter() if t.tag.endswith("}t") and t.text]
+                    line = "".join(runs).strip()
+                    if line:
+                        paras.append(line)
+            note_path = f"ppt/notesSlides/notesSlide{snum}.xml"
+            if note_path in zf.namelist():
+                nroot = ET.fromstring(zf.read(note_path))
+                nruns = [t.text.strip() for t in nroot.iter() if t.tag.endswith("}t") and t.text and t.text.strip() != str(snum)]
+                if nruns:
+                    paras.append("[備忘稿] " + " ".join(nruns))
+            if paras:
+                slide_texts.append(f"【投影片 第 {idx} 張】\n" + "\n".join(paras))
+        for mname in zf.namelist():
+            if mname.startswith("ppt/media/") and len(media_parts) < 4:
+                lower = mname.lower()
+                if lower.endswith((".png", ".jpg", ".jpeg", ".webp")):
+                    b = zf.read(mname)
+                    if 4096 < len(b) < 3_000_000:
+                        mt = "image/png" if lower.endswith(".png") else ("image/webp" if lower.endswith(".webp") else "image/jpeg")
+                        media_parts.append((b, mt))
+    return "\n\n".join(slide_texts), media_parts
+
+
+def ai_generate_quiz(
+    prompt_text: str,
+    image_data_url: Optional[str],
+    num_questions: int = 3,
+    qtype: str = "choice",
+    file_name: Optional[str] = None,
+    file_data: Optional[str] = None,
+) -> Dict[str, Any]:
+    extra_parts: List[tuple[bytes, str]] = []
+    extracted_doc_text = ""
+    if file_data:
+        raw_bytes, detected_mime = decode_data_url(file_data)
+        fname_lower = (file_name or "").lower()
+        if fname_lower.endswith(".pptx"):
+            extracted_doc_text, extra_parts = extract_pptx_from_bytes(raw_bytes)
+        elif fname_lower.endswith(".pdf") or detected_mime == "application/pdf":
+            extra_parts.append((raw_bytes, "application/pdf"))
+        elif fname_lower.endswith((".txt", ".md")):
+            extracted_doc_text = raw_bytes.decode("utf-8", errors="ignore")
+        else:
+            extra_parts.append((raw_bytes, detected_mime))
+
+    combined_text = "\n\n".join(filter(None, [prompt_text, extracted_doc_text]))[:28000]
+
+    client, model = get_genai_client()
+    if client:
+        try:
+            instruction = (
+                f"你是一位台灣資深互動教學專家。請根據以下教材內容（包含文字、PDF 或 PPTX 投影片與附圖），"
+                f"設計 {num_questions} 題適合課堂即時互動的高品質題目（繁體中文、台灣用語）。\n"
+                f"題型要求：{qtype}（若為 choice 則提供 4 個選項 A/B/C/D 與正確答案索引 0-3 及解析；若為 tf 則為是非題 2 個選項；若為 open 則為開放思考簡答題）。\n"
+                f"請嚴格回傳純 JSON，格式如下：\n"
+                f'{{"title": "測驗標題", "questions": [{{"prompt": "題目內容", "options": ["選項A", "選項B", "選項C", "選項D"], "correct_index": 0, "explanation": "解析"}}]}}'
+            )
+            contents: List[Any] = [instruction]
+            if file_name:
+                contents.append(f"上傳教材檔名：{file_name}")
+            if combined_text:
+                contents.append(f"教材內容：\n{combined_text}")
+            if image_data_url:
+                img_bytes, mime = decode_data_url(image_data_url)
+                contents.append(genai_types.Part.from_bytes(data=img_bytes, mime_type=mime))
+            for b_data, b_mime in extra_parts:
+                contents.append(genai_types.Part.from_bytes(data=b_data, mime_type=b_mime))
+            resp = client.models.generate_content(model=model, contents=contents)
+            data = parse_json_from_llm(resp.text)
+            data["source"] = "gemini"
+            return data
+        except Exception as e:
+            return {"error": f"Gemini 呼叫失敗，已改用離線示範題目：{e}", **fallback_quiz(combined_text or file_name or "", num_questions, qtype)}
+    return fallback_quiz(combined_text or file_name or "", num_questions, qtype)
 
 
 def parse_json_from_llm(text: str) -> Any:
@@ -265,32 +361,6 @@ def parse_json_from_llm(text: str) -> Any:
     elif "```" in cleaned:
         cleaned = cleaned.split("```", 1)[1].split("```", 1)[0].strip()
     return json.loads(cleaned)
-
-
-def ai_generate_quiz(prompt_text: str, image_data_url: Optional[str], num_questions: int = 3, qtype: str = "choice") -> Dict[str, Any]:
-    client, model = get_genai_client()
-    if client:
-        try:
-            instruction = (
-                f"你是一位台灣資深互動教學專家。請根據以下教材內容（文字或圖片），"
-                f"設計 {num_questions} 題適合課堂即時互動的高品質題目（繁體中文、台灣用語）。\n"
-                f"題型要求：{qtype}（若為 choice 則提供 4 個選項 A/B/C/D 與正確答案索引 0-3 及解析；若為 open 則為開放思考簡答題）。\n"
-                f"請嚴格回傳純 JSON，格式如下：\n"
-                f'{{"title": "測驗標題", "questions": [{{"prompt": "題目內容", "options": ["選項A", "選項B", "選項C", "選項D"], "correct_index": 0, "explanation": "解析"}}]}}'
-            )
-            contents: List[Any] = [instruction]
-            if prompt_text:
-                contents.append(f"教材內容：\n{prompt_text}")
-            if image_data_url:
-                img_bytes, mime = decode_data_url(image_data_url)
-                contents.append(genai_types.Part.from_bytes(data=img_bytes, mime_type=mime))
-            resp = client.models.generate_content(model=model, contents=contents)
-            data = parse_json_from_llm(resp.text)
-            data["source"] = "gemini"
-            return data
-        except Exception as e:
-            return {"error": f"Gemini 呼叫失敗，已改用離線示範題目：{e}", **fallback_quiz(prompt_text, num_questions, qtype)}
-    return fallback_quiz(prompt_text, num_questions, qtype)
 
 
 def fallback_quiz(prompt_text: str, num_questions: int, qtype: str) -> Dict[str, Any]:
@@ -718,6 +788,8 @@ class ResponseSubmitReq(BaseModel):
 class AIQuizGenReq(BaseModel):
     prompt_text: str = ""
     image_data: Optional[str] = None
+    file_name: Optional[str] = None
+    file_data: Optional[str] = None
     num_questions: int = 3
     qtype: str = "choice"
 
@@ -1084,7 +1156,7 @@ async def api_submit_response(req: ResponseSubmitReq):
 
 @app.post("/api/ai/generate-quiz")
 async def api_ai_generate_quiz(req: AIQuizGenReq):
-    result = ai_generate_quiz(req.prompt_text, req.image_data, req.num_questions, req.qtype)
+    result = ai_generate_quiz(req.prompt_text, req.image_data, req.num_questions, req.qtype, req.file_name, req.file_data)
     return result
 
 

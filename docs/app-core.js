@@ -53,18 +53,31 @@ window.InterActCore = (() => {
     return JSON.parse(cleaned);
   }
 
-  async function callGemini(apiKey, model, promptText, imageDataUrl = null) {
-    if (!apiKey || !apiKey.trim()) return null;
-    const parts = [{ text: promptText }];
-    if (imageDataUrl && imageDataUrl.includes(',')) {
-      const [header, data] = imageDataUrl.split(',', 2);
-      const mimeMatch = header.match(/data:(image\/[a-zA-Z0-9.+-]+);base64/);
-      parts.push({
+  function dataUrlToInlinePart(item) {
+    if (!item) return null;
+    if (typeof item === 'object' && item.mime_type && item.data) {
+      return { inline_data: { mime_type: item.mime_type, data: item.data } };
+    }
+    if (typeof item === 'string' && item.includes(',')) {
+      const [header, data] = item.split(',', 2);
+      const mimeMatch = header.match(/data:([a-zA-Z0-9.+/-]+);base64/);
+      return {
         inline_data: {
           mime_type: mimeMatch ? mimeMatch[1] : 'image/jpeg',
           data,
         },
-      });
+      };
+    }
+    return null;
+  }
+
+  async function callGemini(apiKey, model, promptText, mediaInput = null) {
+    if (!apiKey || !apiKey.trim()) return null;
+    const parts = [{ text: promptText }];
+    const mediaList = Array.isArray(mediaInput) ? mediaInput : (mediaInput ? [mediaInput] : []);
+    for (const m of mediaList) {
+      const part = dataUrlToInlinePart(m);
+      if (part) parts.push(part);
     }
     const candidates = [model || 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.0-flash', 'gemini-2.5-flash'];
     const tried = new Set();
@@ -87,6 +100,313 @@ window.InterActCore = (() => {
       if (res.status !== 404) throw new Error(lastErr);
     }
     throw new Error(lastErr || '找不到可用的 Gemini 模型');
+  }
+
+  // ---- Page / Slide Range Parser (e.g. "1-5, 8") ----
+  function parsePageRange(rangeStr, totalPages) {
+    const total = Math.max(1, totalPages || 1);
+    const raw = (rangeStr || '').trim();
+    if (!raw) return Array.from({ length: total }, (_, i) => i + 1);
+    const set = new Set();
+    for (const token of raw.split(/[,，、;\s]+/)) {
+      if (!token) continue;
+      if (token.includes('-') || token.includes('~') || token.includes('～')) {
+        const [aStr, bStr] = token.split(/[-~～]/);
+        const a = Math.max(1, Math.min(total, parseInt(aStr, 10) || 1));
+        const b = Math.max(1, Math.min(total, parseInt(bStr, 10) || total));
+        for (let p = Math.min(a, b); p <= Math.max(a, b); p++) set.add(p);
+      } else {
+        const p = parseInt(token, 10);
+        if (p >= 1 && p <= total) set.add(p);
+      }
+    }
+    const arr = Array.from(set).sort((x, y) => x - y);
+    return arr.length ? arr : Array.from({ length: total }, (_, i) => i + 1);
+  }
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const chunkSize = 0x8000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  }
+
+  function resizeImageBlobToDataUrl(blob, maxDim = 1024) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  function extractXmlParagraphs(xmlStr, pLocalName, tLocalName) {
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const allEls = doc.getElementsByTagName('*');
+    const lines = [];
+    for (let i = 0; i < allEls.length; i++) {
+      if (allEls[i].localName === pLocalName) {
+        const children = allEls[i].getElementsByTagName('*');
+        let line = '';
+        for (let j = 0; j < children.length; j++) {
+          if (children[j].localName === tLocalName) line += children[j].textContent || '';
+        }
+        if (line.trim()) lines.push(line.trim());
+      }
+    }
+    return lines.join('\n');
+  }
+
+  // ---- Parse PDF / PPTX / DOCX / Image / TXT in Browser ----
+  async function extractTeachingDocument(file, onProgress = null) {
+    const name = file.name || '未命名教材';
+    const ext = name.split('.').pop().toLowerCase();
+    const report = (msg) => { if (onProgress) onProgress(msg); };
+
+    if (ext === 'ppt') {
+      throw new Error('偵測到舊版 .ppt 格式（Office 97-2003）。請先在 PowerPoint「另存新檔」為 .pptx 或匯出為 .pdf 後再上傳！');
+    }
+
+    // 1. Image files
+    if (file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext)) {
+      report('正在讀取圖片...');
+      const dataUrl = await resizeImageBlobToDataUrl(file, 1400);
+      return {
+        fileName: name,
+        kind: 'image',
+        unitLabel: '張圖片',
+        totalPages: 1,
+        pages: [{ pageNum: 1, text: '', images: dataUrl ? [dataUrl] : [] }],
+      };
+    }
+
+    // 2. PDF files
+    if (ext === 'pdf' || file.type === 'application/pdf') {
+      report('正在載入 PDF 檔案...');
+      const buf = await file.arrayBuffer();
+      let rawPdfPart = null;
+      if (file.size <= 14 * 1024 * 1024) {
+        rawPdfPart = { mime_type: 'application/pdf', data: arrayBufferToBase64(buf) };
+      }
+
+      if (!window.pdfjsLib) {
+        return {
+          fileName: name,
+          kind: 'pdf',
+          unitLabel: '頁 PDF',
+          totalPages: 1,
+          pages: [{ pageNum: 1, text: '（PDF 將直接交由 Gemini 多模態視覺引擎解析）', images: [] }],
+          rawPdfPart,
+        };
+      }
+
+      const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+      const pages = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        report(`正在解析 PDF 第 ${p} / ${pdf.numPages} 頁...`);
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent();
+        let lastY = null;
+        let pageText = '';
+        for (const item of tc.items) {
+          const y = item.transform ? Math.round(item.transform[5]) : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) pageText += '\n';
+          else if (pageText && !pageText.endsWith('\n') && !pageText.endsWith(' ')) pageText += ' ';
+          pageText += item.str || '';
+          if (y !== null) lastY = y;
+        }
+        pages.push({ pageNum: p, text: pageText.trim(), images: [] });
+      }
+
+      // Helper to render specific PDF pages to JPEG (for scanned PDFs or specific page ranges)
+      const renderPdfPages = async (pageNums) => {
+        const rendered = [];
+        for (const pNum of pageNums.slice(0, 6)) {
+          const page = await pdf.getPage(pNum);
+          const vp = page.getViewport({ scale: 1.35 });
+          const canvas = document.createElement('canvas');
+          canvas.width = vp.width;
+          canvas.height = vp.height;
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          rendered.push(canvas.toDataURL('image/jpeg', 0.82));
+        }
+        return rendered;
+      };
+
+      return {
+        fileName: name,
+        kind: 'pdf',
+        unitLabel: '頁 PDF',
+        totalPages: pdf.numPages,
+        pages,
+        rawPdfPart,
+        renderPdfPages,
+      };
+    }
+
+    // 3. PPTX Presentation files
+    if (ext === 'pptx') {
+      if (!window.JSZip) throw new Error('JSZip 元件尚未載入完成，請檢查網路連線後重試');
+      report('正在解壓縮並解析 PPTX 投影片...');
+      const buf = await file.arrayBuffer();
+      const zip = await window.JSZip.loadAsync(buf);
+
+      const slideEntries = [];
+      zip.forEach((relPath, entry) => {
+        const m = relPath.match(/^ppt\/slides\/slide(\d+)\.xml$/i);
+        if (m) slideEntries.push({ num: parseInt(m[1], 10), entry });
+      });
+      slideEntries.sort((a, b) => a.num - b.num);
+      if (!slideEntries.length) throw new Error('在 PPTX 檔案中找不到投影片內容');
+
+      const pages = [];
+      let extractedImagesCount = 0;
+
+      for (let idx = 0; idx < slideEntries.length; idx++) {
+        const { num, entry } = slideEntries[idx];
+        report(`正在讀取第 ${idx + 1} / ${slideEntries.length} 張投影片...`);
+        const xml = await entry.async('string');
+        let slideText = extractXmlParagraphs(xml, 'p', 't');
+
+        // Extract speaker notes if available
+        const noteFile = zip.file(`ppt/notesSlides/notesSlide${num}.xml`);
+        if (noteFile) {
+          const noteXml = await noteFile.async('string');
+          const noteText = extractXmlParagraphs(noteXml, 'p', 't');
+          if (noteText && noteText !== String(num)) {
+            slideText += `\n[講者備忘稿] ${noteText}`;
+          }
+        }
+
+        // Extract embedded images on this slide (keep up to 12 across deck for speed)
+        const slideImages = [];
+        if (extractedImagesCount < 12) {
+          const relFile = zip.file(`ppt/slides/_rels/slide${num}.xml.rels`);
+          if (relFile) {
+            const relXml = await relFile.async('string');
+            const relDoc = new DOMParser().parseFromString(relXml, 'application/xml');
+            const rels = relDoc.getElementsByTagName('*');
+            for (let r = 0; r < rels.length && slideImages.length < 2; r++) {
+              const target = rels[r].getAttribute && rels[r].getAttribute('Target');
+              if (target && /\.(png|jpe?g|webp)$/i.test(target)) {
+                const mediaPath = 'ppt/' + target.replace(/^(\.\.\/)+/, '');
+                const imgEntry = zip.file(mediaPath);
+                if (imgEntry) {
+                  const blob = await imgEntry.async('blob');
+                  if (blob.size > 4096) { // skip tiny 1x1 bullet icons
+                    const dUrl = await resizeImageBlobToDataUrl(blob, 960);
+                    if (dUrl) {
+                      slideImages.push(dUrl);
+                      extractedImagesCount++;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        pages.push({ pageNum: idx + 1, text: slideText.trim(), images: slideImages });
+      }
+
+      return {
+        fileName: name,
+        kind: 'pptx',
+        unitLabel: '張投影片',
+        totalPages: pages.length,
+        pages,
+      };
+    }
+
+    // 4. DOCX Word Handouts (bonus convenience)
+    if (ext === 'docx' && window.JSZip) {
+      report('正在解析 Word 講義...');
+      const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+      const docEntry = zip.file('word/document.xml');
+      if (!docEntry) throw new Error('無法讀取 DOCX 內容');
+      const text = extractXmlParagraphs(await docEntry.async('string'), 'p', 't');
+      return {
+        fileName: name,
+        kind: 'docx',
+        unitLabel: '份講義',
+        totalPages: 1,
+        pages: [{ pageNum: 1, text, images: [] }],
+      };
+    }
+
+    // 5. Plain text / Markdown
+    const txt = await file.text();
+    return {
+      fileName: name,
+      kind: 'text',
+      unitLabel: '份文字檔',
+      totalPages: 1,
+      pages: [{ pageNum: 1, text: txt, images: [] }],
+    };
+  }
+
+  async function buildMaterialPayloadForAI(doc, rangeStr) {
+    if (!doc) return { combinedText: '', mediaParts: [], selectedCount: 0 };
+    const selectedNums = parsePageRange(rangeStr, doc.totalPages);
+    const selectedSet = new Set(selectedNums);
+    const selectedPages = doc.pages.filter((p) => selectedSet.has(p.pageNum));
+    const isFullDoc = selectedPages.length === doc.totalPages;
+
+    const textBlocks = selectedPages
+      .map((p) => {
+        const label = doc.kind === 'pptx' ? `【投影片 第 ${p.pageNum} 張】` : (doc.totalPages > 1 ? `【第 ${p.pageNum} 頁】` : '');
+        return p.text ? `${label}\n${p.text}`.trim() : '';
+      })
+      .filter(Boolean);
+
+    const combinedText = textBlocks.join('\n\n');
+    let mediaParts = [];
+
+    if (doc.kind === 'pdf') {
+      const avgChars = combinedText.length / Math.max(1, selectedPages.length);
+      if (isFullDoc && doc.rawPdfPart && selectedPages.length <= 25) {
+        // Send native PDF directly to Gemini so charts, tables, formulas & scanned pages are preserved
+        mediaParts.push(doc.rawPdfPart);
+      } else if (doc.renderPdfPages && (avgChars < 60 || !isFullDoc)) {
+        // Specific page range selected OR large/scanned PDF: render selected pages to images
+        mediaParts = await doc.renderPdfPages(selectedNums);
+      } else if (doc.rawPdfPart) {
+        mediaParts.push(doc.rawPdfPart);
+      }
+    } else {
+      for (const p of selectedPages) {
+        for (const img of (p.images || [])) {
+          if (mediaParts.length < 6) mediaParts.push(img);
+        }
+      }
+    }
+
+    return {
+      combinedText,
+      mediaParts,
+      selectedCount: selectedPages.length,
+      selectedNums,
+    };
   }
 
   function downloadFile(filename, content, mimeType) {
@@ -191,5 +511,8 @@ table{width:100%;border-collapse:collapse;margin-top:12px;} th,td{border:1px sol
     buildCsvContent,
     openPrintableReportHtml,
     sha256Hex,
+    parsePageRange,
+    extractTeachingDocument,
+    buildMaterialPayloadForAI,
   };
 })();

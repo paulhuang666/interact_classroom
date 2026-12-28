@@ -7,6 +7,13 @@
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
   <script src="./app-core.js"></script>
 </head>
 <body>
@@ -43,7 +50,7 @@
           </p>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="openModal('settingsModal')">⚙️ 連線設定（Supabase / Gemini）</button>
-            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 截圖 / 教材出題</button>
+            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 教材出題（PDF / PPTX / 截圖）</button>
             <button class="btn" onclick="openModal('textPollModal')">📝 立即文字派題</button>
             <button class="btn" onclick="openCameraModal()">📷 全班相機 AI 辨識</button>
           </div>
@@ -89,7 +96,7 @@
       <div class="card">
         <div class="card-title"><span>🚀 課堂活動</span></div>
         <div class="action-grid">
-          <button class="action-tile" onclick="openModal('aiQuizModal')"><span class="ico">🖼️</span><span>截圖 / AI 出題</span></button>
+          <button class="action-tile" onclick="openModal('aiQuizModal')"><span class="ico">📚</span><span>PDF / PPTX AI 出題</span></button>
           <button class="action-tile" onclick="openModal('textPollModal')"><span class="ico">📝</span><span>文字派題 / 畫板</span></button>
           <button class="action-tile" onclick="launchWordCloudPrompt()"><span class="ico">☁️</span><span>即時文字雲</span></button>
           <button class="action-tile" onclick="openCameraModal()"><span class="ico">📷</span><span>全班相機辨識</span></button>
@@ -204,25 +211,91 @@ D. 備課、批改與回饋占走所有時間</textarea>
     </div>
   </div>
 
-  <!-- MODAL: AI Quiz -->
+  <!-- MODAL: AI Quiz (Supports PDF, PPTX, DOCX, Images, Clipboard Screenshot & Text) -->
   <div class="modal-backdrop" id="aiQuizModal">
-    <div class="modal">
-      <div class="modal-head"><h3>✨ 截圖 / 教材 AI 自動出題</h3><button class="btn btn-sm" onclick="closeModal('aiQuizModal')">✕</button></div>
-      <div class="form-group"><label>貼上課文 / 教材內容</label><textarea id="aiMaterialText" rows="4" placeholder="貼上英文閱讀文章、課文段落或教學重點..."></textarea></div>
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>✨ AI 智慧教材分析出題（支援 PDF / PPTX / 截圖 / 課文）</h3>
+        <button class="btn btn-sm" onclick="closeModal('aiQuizModal')">✕</button>
+      </div>
+
+      <!-- Drag & Drop / File Upload Zone -->
       <div class="form-group">
-        <label>上傳教材 / 投影片截圖（支援 Gemini 看圖出題）</label>
-        <input type="file" id="aiImageInput" accept="image/*" onchange="previewImageFile(this, 'aiImagePreview')" />
-        <img id="aiImagePreview" style="max-width:100%;max-height:180px;margin-top:8px;border-radius:8px;display:none;" />
+        <label>📂 上傳教學檔案（支援 <code>.pdf</code> 講義考卷、<code>.pptx</code> 簡報、<code>.docx</code>、圖片，或直接按 <code>Ctrl+V</code> 貼上截圖）</label>
+        <div id="aiDropZone"
+             onclick="document.getElementById('aiDocInput').click()"
+             ondragover="event.preventDefault();this.style.borderColor='var(--primary)';this.style.background='var(--primary-soft)';"
+             ondragleave="this.style.borderColor='var(--border)';this.style.background='var(--surface-2)';"
+             ondrop="handleAiDocDrop(event)"
+             style="border:2px dashed var(--border);background:var(--surface-2);border-radius:12px;padding:18px;text-align:center;cursor:pointer;transition:all .15s;">
+          <div style="font-size:28px;margin-bottom:4px;">📕 📊 🖼️</div>
+          <div style="font-weight:700;font-size:14px;color:var(--primary);">點擊選擇檔案，或將 PDF / PPTX / 圖片直接拖曳到此處</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">自動解析簡報每一頁文字、講者備忘稿、內嵌圖表，以及 PDF 圖文與掃描頁面</div>
+          <input type="file" id="aiDocInput" accept=".pdf,.pptx,.ppt,.docx,.txt,.md,image/*" style="display:none;" onchange="if(this.files[0]) loadAiTeachingDoc(this.files[0])" />
+        </div>
+
+        <!-- Parsed Document Status Card -->
+        <div id="aiDocStatusBox" style="display:none;margin-top:10px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:10px 14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:13.5px;font-weight:700;color:#312e81;" id="aiDocSummaryText">已載入教材</div>
+            <button class="btn btn-sm btn-danger" onclick="clearAiTeachingDoc()">✕ 移除檔案</button>
+          </div>
+          <div id="aiPageRangeWrap" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed #c7d2fe;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;font-weight:700;color:#3730a3;">📑 指定出題頁碼 / 投影片範圍：</span>
+            <input id="aiPageRangeInput" placeholder="留空＝全部（例：1-5 或 2,4,7-9）" style="width:230px;padding:5px 9px;font-size:12.5px;" oninput="updateAiDocPreviewText()" />
+            <span id="aiRangeHint" style="font-size:12px;color:#4338ca;"></span>
+          </div>
+          <img id="aiImagePreview" style="max-width:100%;max-height:150px;margin-top:8px;border-radius:8px;display:none;" />
+          <details id="aiExtractedDetails" style="margin-top:8px;font-size:12px;display:none;">
+            <summary style="cursor:pointer;font-weight:700;color:#4338ca;">👁️ 檢視已擷取的檔案文字預覽</summary>
+            <pre id="aiExtractedPreview" style="max-height:140px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-top:6px;white-space:pre-wrap;font-family:inherit;color:#334155;"></pre>
+          </details>
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="form-group">
-        <div><label>出題數量</label><select id="aiNumQ"><option value="2">2 題</option><option value="3" selected>3 題</option><option value="5">5 題</option></select></div>
-        <div><label>出題類型</label><select id="aiQType"><option value="choice">閱讀理解選擇題</option><option value="open">高層次思考簡答題</option></select></div>
+
+      <div class="form-group">
+        <label>✏️ 補充教材文字或出題特別指示（可單獨貼上課文，或搭配上方 PDF/PPTX 指定出題方向）</label>
+        <textarea id="aiMaterialText" rows="3" placeholder="例如：請特別針對投影片中的實驗步驟與專有名詞出題，或直接在此貼上文章段落..."></textarea>
       </div>
-      <button class="btn btn-accent" style="width:100%;margin-bottom:12px;" id="aiGenBtn" onclick="runAIGenerateQuiz()">✨ 呼叫 AI 自動生成題組</button>
-      <div id="aiQuizPreviewBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;">
-        <div style="font-weight:700;margin-bottom:8px;" id="aiGenTitle"></div>
-        <div id="aiGenQuestions" style="font-size:13.5px;display:flex;flex-direction:column;gap:8px;"></div>
-        <button class="btn btn-primary" style="width:100%;margin-top:12px;" onclick="pushGeneratedQuiz()">🚀 發布這份 AI 題組給全班</button>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;" class="form-group">
+        <div>
+          <label>出題數量</label>
+          <select id="aiNumQ">
+            <option value="2">2 題</option>
+            <option value="3" selected>3 題</option>
+            <option value="5">5 題</option>
+            <option value="8">8 題</option>
+            <option value="10">10 題</option>
+          </select>
+        </div>
+        <div>
+          <label>出題題型</label>
+          <select id="aiQType">
+            <option value="choice">單選題 (A/B/C/D)</option>
+            <option value="tf">是非題 (O / X)</option>
+            <option value="open">高層次思考簡答題</option>
+          </select>
+        </div>
+        <div>
+          <label>認知層次 / 難度</label>
+          <select id="aiDifficulty">
+            <option value="素養應用與情境理解">素養應用與情境分析</option>
+            <option value="基礎概念記憶與理解">基礎概念記憶檢核</option>
+            <option value="高階思辨與迷思概念診斷">迷思診斷與高階思辨</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-accent" style="width:100%;padding:11px;font-size:14.5px;margin-bottom:12px;" id="aiGenBtn" onclick="runAIGenerateQuiz()">✨ 開始分析教材並自動生成題組</button>
+
+      <div id="aiQuizPreviewBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+          <div style="font-weight:800;font-size:15px;" id="aiGenTitle"></div>
+          <span style="font-size:12px;color:var(--text-muted);">可單題逐一派發，或整份一次派發</span>
+        </div>
+        <div id="aiGenQuestions" style="font-size:13.5px;display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;"></div>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px;padding:11px;font-size:14.5px;" onclick="pushGeneratedQuiz()">🚀 整份題組一次發布給全班</button>
       </div>
     </div>
   </div>
@@ -466,6 +539,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
 
     let revealAnswer = false;
     let generatedQuizData = null;
+    let currentAiDoc = null;
     let lastPickedStudent = null;
     let camStream = null;
     let lastCamAnalysis = null;
@@ -1088,49 +1162,220 @@ D. 備課、批改與回饋占走所有時間</textarea>
       renderStage();
     }
 
-    // ---- Gemini AI Features (100% Teacher Browser Side!) ----
-    async function runAIGenerateQuiz() {
-      const btn = document.getElementById('aiGenBtn');
-      btn.disabled = true; btn.textContent = '🤖 AI 出題中...';
-      try {
-        const text = document.getElementById('aiMaterialText').value.trim();
-        const imgEl = document.getElementById('aiImagePreview');
-        const img = imgEl.style.display !== 'none' ? imgEl.src : null;
-        const n = parseInt(document.getElementById('aiNumQ').value, 10);
-        const qtype = document.getElementById('aiQType').value;
+    // ---- Gemini AI Features: PDF / PPTX / Image / Text Quiz Generator ----
+    function handleAiDocDrop(ev) {
+      ev.preventDefault();
+      const dz = document.getElementById('aiDropZone');
+      dz.style.borderColor = 'var(--border)';
+      dz.style.background = 'var(--surface-2)';
+      const file = ev.dataTransfer?.files?.[0];
+      if (file) loadAiTeachingDoc(file);
+    }
 
-        if (cfg.geminiKey) {
-          const prompt = `你是台灣資深互動教學專家，請根據以下教材設計 ${n} 題課堂互動題目（繁體中文、台灣用語）。題型：${qtype}。\n請嚴格回傳純 JSON：{"title":"測驗標題","questions":[{"prompt":"題目","options":["A","B","C","D"],"correct_index":0,"explanation":"解析"}]}\n教材：\n${text}`;
-          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, img);
-          generatedQuizData = { ...C.parseJsonFromLlm(raw), source: 'gemini' };
-        } else {
-          const topic = text.slice(0, 20) || '課堂核心概念';
-          generatedQuizData = {
-            title: `${topic} 隨堂互動測驗`,
-            source: 'local_demo',
-            questions: [
-              { prompt: `針對「${topic}」，下列何者最符合高互動學習的精神？`, options: ['每位學生先思考並留下思考證據', '老師單向講授即可', '只請少數同學回答', '略過即時檢核'], correct_index: 0, explanation: '高互動課堂強調讓全班留下思考證據並獲得即時回饋。' },
-              { prompt: `當全班在「${topic}」出現作答分歧時，最適合的策略是？`, options: ['進行同儕觀點交換與迷思釐清', '直接跳過下一章', '不公布分布結果', '減少提問'], correct_index: 0, explanation: '同儕交換（Exchange）能有效修正迷思概念。' },
-            ].slice(0, n),
-          };
+    // Support Ctrl+V pasting screenshot when AI Quiz modal is open
+    document.addEventListener('paste', (ev) => {
+      if (!document.getElementById('aiQuizModal').classList.contains('open')) return;
+      const items = ev.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            const f = new File([blob], '剪貼簿截圖.png', { type: blob.type });
+            loadAiTeachingDoc(f);
+            break;
+          }
         }
-        document.getElementById('aiGenTitle').textContent = `📋 ${generatedQuizData.title} (${generatedQuizData.source === 'gemini' ? 'Gemini 生成' : '示範題組'})`;
-        document.getElementById('aiGenQuestions').innerHTML = generatedQuizData.questions.map((q, i) => `
-          <div style="background:#fff;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
-            <strong>Q${i+1}. ${C.esc(q.prompt)}</strong>
-            ${(q.options || []).length ? `<div style="margin-top:4px;color:var(--text-muted);font-size:12.5px;">${q.options.map((o, oi) => `${oi === q.correct_index ? '✅' : '•'} ${C.esc(o)}`).join('<br>')}</div>` : ''}
-          </div>`).join('');
-        document.getElementById('aiQuizPreviewBox').style.display = 'block';
+      }
+    });
+
+    async function loadAiTeachingDoc(file) {
+      const box = document.getElementById('aiDocStatusBox');
+      const summary = document.getElementById('aiDocSummaryText');
+      box.style.display = 'block';
+      summary.textContent = `⏳ 正在解析「${file.name}」...`;
+      try {
+        currentAiDoc = await C.extractTeachingDocument(file, (msg) => {
+          summary.textContent = `⏳ ${msg}`;
+        });
+        const totalChars = currentAiDoc.pages.reduce((acc, p) => acc + (p.text || '').length, 0);
+        const totalImgs = currentAiDoc.pages.reduce((acc, p) => acc + (p.images || []).length, 0);
+        const iconMap = { pdf: '📕', pptx: '📊', docx: '📘', image: '🖼️', text: '📄' };
+        const ico = iconMap[currentAiDoc.kind] || '📄';
+
+        let extraInfo = `共 ${currentAiDoc.totalPages} ${currentAiDoc.unitLabel}`;
+        if (totalChars > 0) extraInfo += ` ｜ 擷取 ${totalChars.toLocaleString()} 字`;
+        else if (currentAiDoc.kind === 'pdf') extraInfo += ` ｜ 掃描/圖文 PDF（將啟用 AI 視覺辨識）`;
+        if (totalImgs > 0 && currentAiDoc.kind !== 'image') extraInfo += ` ｜ 含 ${totalImgs} 張內嵌圖表`;
+
+        summary.textContent = `${ico} ${currentAiDoc.fileName}（${extraInfo}）`;
+
+        const rangeWrap = document.getElementById('aiPageRangeWrap');
+        rangeWrap.style.display = currentAiDoc.totalPages > 1 ? 'flex' : 'none';
+        document.getElementById('aiPageRangeInput').value = '';
+
+        const imgPrev = document.getElementById('aiImagePreview');
+        if (currentAiDoc.kind === 'image' && currentAiDoc.pages[0]?.images?.[0]) {
+          imgPrev.src = currentAiDoc.pages[0].images[0];
+          imgPrev.style.display = 'block';
+        } else {
+          imgPrev.style.display = 'none';
+        }
+
+        updateAiDocPreviewText();
       } catch (e) {
-        alert('AI 出題失敗：' + e.message);
-      } finally {
-        btn.disabled = false; btn.textContent = '✨ 呼叫 AI 自動生成題組';
+        currentAiDoc = null;
+        box.style.display = 'none';
+        alert('檔案解析失敗：' + (e.message || e));
       }
     }
 
+    function updateAiDocPreviewText() {
+      if (!currentAiDoc) return;
+      const rangeStr = document.getElementById('aiPageRangeInput').value;
+      const nums = C.parsePageRange(rangeStr, currentAiDoc.totalPages);
+      const selSet = new Set(nums);
+      const selPages = currentAiDoc.pages.filter((p) => selSet.has(p.pageNum));
+      const previewStr = selPages
+        .map((p) => (currentAiDoc.totalPages > 1 ? `【第 ${p.pageNum} 頁/張】\n${p.text || '（本頁無純文字，將以視覺圖表分析）'}` : p.text))
+        .join('\n\n')
+        .trim();
+
+      document.getElementById('aiRangeHint').textContent = `已選取 ${selPages.length} / ${currentAiDoc.totalPages} ${currentAiDoc.unitLabel}`;
+      const det = document.getElementById('aiExtractedDetails');
+      if (previewStr && currentAiDoc.kind !== 'image') {
+        det.style.display = 'block';
+        document.getElementById('aiExtractedPreview').textContent = previewStr.slice(0, 4000) + (previewStr.length > 4000 ? '\n...(預覽截斷，AI 將分析完整選取範圍)...' : '');
+      } else {
+        det.style.display = 'none';
+      }
+    }
+
+    function clearAiTeachingDoc() {
+      currentAiDoc = null;
+      document.getElementById('aiDocInput').value = '';
+      document.getElementById('aiDocStatusBox').style.display = 'none';
+      document.getElementById('aiImagePreview').style.display = 'none';
+    }
+
+    async function runAIGenerateQuiz() {
+      const btn = document.getElementById('aiGenBtn');
+      const noteText = document.getElementById('aiMaterialText').value.trim();
+      if (!currentAiDoc && !noteText) {
+        return alert('請先上傳 PDF / PPTX / 圖片檔案，或在文字框貼上教材內容！');
+      }
+
+      btn.disabled = true;
+      btn.textContent = '🤖 AI 正在深度閱讀教材並設計題目中...';
+      try {
+        const rangeStr = document.getElementById('aiPageRangeInput')?.value || '';
+        const docPayload = await C.buildMaterialPayloadForAI(currentAiDoc, rangeStr);
+        const n = parseInt(document.getElementById('aiNumQ').value, 10) || 3;
+        const qtype = document.getElementById('aiQType').value;
+        const difficulty = document.getElementById('aiDifficulty').value;
+
+        // Truncate text safely around 28,000 chars so huge 100-page PDFs still fit cleanly
+        const docText = (docPayload.combinedText || '').slice(0, 28000);
+        const fullMaterial = [
+          currentAiDoc ? `檔案名稱：${currentAiDoc.fileName}（選取 ${docPayload.selectedCount} ${currentAiDoc.unitLabel}）` : '',
+          noteText ? `教師補充指示 / 課文：\n${noteText}` : '',
+          docText ? `檔案擷取內容：\n${docText}` : '',
+        ].filter(Boolean).join('\n\n');
+
+        if (cfg.geminiKey) {
+          let typeInstruction = '單選題（每題 4 個選項 A/B/C/D，correct_index 為 0~3 的整數）';
+          if (qtype === 'tf') {
+            typeInstruction = '是非題（每題 options 固定為 ["⭕ 是（正確）", "❌ 否（錯誤）"]，correct_index 為 0 或 1）';
+          } else if (qtype === 'open') {
+            typeInstruction = '高層次開放思考簡答題（options 設為空陣列 []，correct_index 設為 null，explanation 填寫參考答題要點與引導方向）';
+          }
+
+          const prompt = [
+            `你是台灣資深互動教學與命題專家。請仔細閱讀並分析提供的教材（包含文字、投影片結構與附帶的 PDF/圖表影像），設計 ${n} 題高品質課堂互動題目（繁體中文、台灣用語）。`,
+            `題型要求：${typeInstruction}。`,
+            `認知層次 / 難度：${difficulty}。`,
+            `命題原則：緊扣上傳教材中的具體知識點、數據、圖表或核心觀念出題，誘答選項需反映學生常見迷思，解析需清楚說明依據（若來自特定頁碼或投影片可於解析中註明）。`,
+            `請嚴格回傳純 JSON，格式如下：`,
+            `{"title":"教材單元測驗標題","questions":[{"prompt":"題目內容","options":["A. ...","B. ...","C. ...","D. ..."],"correct_index":0,"explanation":"詳解與參考依據"}]}`,
+            `\n=== 教材內容 ===\n${fullMaterial}`,
+          ].join('\n');
+
+          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, docPayload.mediaParts);
+          generatedQuizData = { ...C.parseJsonFromLlm(raw), qtype, source: 'gemini' };
+        } else {
+          const topic = (currentAiDoc?.fileName || noteText.slice(0, 20) || '課堂教材').replace(/\.(pdf|pptx|docx|txt|md)$/i, '');
+          const sampleFirstLine = (docText || noteText).split('\n').find((l) => l.trim().length > 6)?.slice(0, 36) || topic;
+          const demoQs = [];
+          for (let i = 0; i < n; i++) {
+            if (qtype === 'open') {
+              demoQs.push({
+                prompt: `【示範簡答 ${i + 1}】根據教材「${topic}」提到的「${sampleFirstLine}」，請用自己的話說明核心重點並舉出一個實際應用例子？`,
+                options: [],
+                correct_index: null,
+                explanation: '（離線示範題：於右上角「⚙️ 系統設定」填入 Gemini API Key 後，即可針對上傳的 PDF / PPTX 內容自動精準命題！）',
+              });
+            } else if (qtype === 'tf') {
+              demoQs.push({
+                prompt: `【示範是非 ${i + 1}】在「${topic}」教材內容中，「${sampleFirstLine}」屬於本單元的核心概念？`,
+                options: ['⭕ 是（正確）', '❌ 否（錯誤）'],
+                correct_index: 0,
+                explanation: '（離線示範題：填入 Gemini API Key 後即可啟用真實 PDF / PPTX 內容深度分析出題！）',
+              });
+            } else {
+              demoQs.push({
+                prompt: `【示範單選 ${i + 1}】根據上傳的教材「${topic}」（${sampleFirstLine}），下列敘述何者最符合核心觀念？`,
+                options: ['A. 能結合教材核心概念並實際遷移應用', 'B. 只需死背標題無須理解脈絡', 'C. 與本單元主題無直接關聯', 'D. 以上皆非'],
+                correct_index: 0,
+                explanation: '（離線示範題：填入 Gemini API Key 後即可針對 PDF / PPTX 每一頁內容精準出題！）',
+              });
+            }
+          }
+          generatedQuizData = { title: `${topic} — AI 隨堂測驗`, qtype, source: 'local_demo', questions: demoQs };
+        }
+
+        document.getElementById('aiGenTitle').textContent = `📋 ${generatedQuizData.title}（${generatedQuizData.source === 'gemini' ? '✨ Gemini 深度分析生成' : '離線示範題組'}）`;
+        document.getElementById('aiGenQuestions').innerHTML = (generatedQuizData.questions || []).map((q, i) => `
+          <div style="background:#fff;padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <strong>Q${i + 1}. ${C.esc(q.prompt)}</strong>
+              <button class="btn btn-sm" style="white-space:nowrap;flex-shrink:0;" onclick="pushSingleGeneratedQuestion(${i})">📌 單獨派發此題</button>
+            </div>
+            ${(q.options || []).length ? `<div style="margin-top:6px;color:var(--text-muted);font-size:12.5px;line-height:1.6;">${q.options.map((o, oi) => `${oi === q.correct_index ? '✅' : '•'} ${C.esc(o)}`).join('<br>')}</div>` : ''}
+            ${q.explanation ? `<div style="margin-top:5px;font-size:12px;color:#059669;">💡 解析：${C.esc(q.explanation)}</div>` : ''}
+          </div>`).join('');
+        document.getElementById('aiQuizPreviewBox').style.display = 'block';
+      } catch (e) {
+        alert('AI 分析出題失敗：' + (e.message || e));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ 開始分析教材並自動生成題組';
+      }
+    }
+
+    async function pushSingleGeneratedQuestion(idx) {
+      if (!generatedQuizData || !generatedQuizData.questions?.[idx]) return;
+      const q = generatedQuizData.questions[idx];
+      if (!q.options || q.options.length === 0) {
+        await pushActivity({ type: 'open', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: [], questions: [] });
+      } else {
+        await pushActivity({ type: 'choice', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: q.options, correct_index: q.correct_index, questions: [] });
+      }
+      closeModal('aiQuizModal');
+    }
+
     async function pushGeneratedQuiz() {
-      if (!generatedQuizData) return;
-      await pushActivity({ type: 'quiz', title: generatedQuizData.title, prompt: '請完成以下 AI 隨堂測驗', options: [], questions: generatedQuizData.questions });
+      if (!generatedQuizData || !generatedQuizData.questions?.length) return;
+      const qs = generatedQuizData.questions;
+      const isOpenOnly = qs.every((q) => !q.options || q.options.length === 0);
+      if (isOpenOnly) {
+        if (qs.length === 1) {
+          await pushActivity({ type: 'open', title: qs[0].prompt, prompt: generatedQuizData.title, options: [], questions: [] });
+        } else {
+          const combinedPrompt = qs.map((q, i) => `Q${i + 1}. ${q.prompt}`).join('\n');
+          await pushActivity({ type: 'open', title: generatedQuizData.title, prompt: combinedPrompt, options: [], questions: [] });
+        }
+      } else {
+        await pushActivity({ type: 'quiz', title: generatedQuizData.title, prompt: '請完成以下 AI 隨堂測驗', options: [], questions: qs });
+      }
       closeModal('aiQuizModal');
     }
 

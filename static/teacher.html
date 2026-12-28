@@ -220,17 +220,18 @@ D. 備課、批改與回饋占走所有時間</textarea>
   <div class="modal-backdrop" id="aiQuizModal">
     <div class="modal">
       <div class="modal-head">
-        <h3>✨ 截圖 / 教材 AI 自動出題</h3>
+        <h3>✨ AI 智慧教材分析出題（支援 PDF / PPTX / 截圖 / 課文）</h3>
         <button class="btn btn-sm" onclick="closeModal('aiQuizModal')">✕</button>
       </div>
       <div class="form-group">
-        <label>貼上課文 / 教材內容（或上傳課本/投影片截圖）</label>
-        <textarea id="aiMaterialText" rows="4" placeholder="貼上英文閱讀文章、課文段落、或任何教學重點..."></textarea>
+        <label>📂 上傳 PDF 講義、PPTX 簡報或圖片截圖（選填，支援多模態分析）</label>
+        <input type="file" id="aiImageInput" accept=".pdf,.pptx,.txt,.md,image/*" onchange="previewAiFileLocal(this)" />
+        <div id="aiLocalFileBadge" style="display:none;margin-top:6px;font-size:12.5px;font-weight:700;color:var(--primary);"></div>
+        <img id="aiImagePreview" style="max-width:100%;max-height:160px;margin-top:8px;border-radius:8px;display:none;" />
       </div>
       <div class="form-group">
-        <label>上傳教材 / 投影片截圖（選填，支援 Gemini 多模態看圖出題）</label>
-        <input type="file" id="aiImageInput" accept="image/*" onchange="previewImageFile(this, 'aiImagePreview')" />
-        <img id="aiImagePreview" style="max-width:100%;max-height:180px;margin-top:8px;border-radius:8px;display:none;" />
+        <label>貼上課文 / 教材內容或補充出題指示</label>
+        <textarea id="aiMaterialText" rows="3" placeholder="貼上課文段落，或針對上傳的 PDF / PPTX 指定出題重點..."></textarea>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="form-group">
         <div>
@@ -861,18 +862,35 @@ D. 備課、批改與回饋占走所有時間</textarea>
       });
     }
 
+    let localAiFile = null;
+    function previewAiFileLocal(input) {
+      const file = input.files[0];
+      if (!file) { localAiFile = null; return; }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        localAiFile = { name: file.name, dataUrl: e.target.result };
+        const b = document.getElementById('aiLocalFileBadge');
+        b.style.display = 'block';
+        b.textContent = `📎 已載入檔案：${file.name} (${Math.round(file.size / 1024)} KB)`;
+        const img = document.getElementById('aiImagePreview');
+        if (file.type.startsWith('image/')) { img.src = e.target.result; img.style.display = 'block'; }
+        else { img.style.display = 'none'; }
+      };
+      reader.readAsDataURL(file);
+    }
+
     async function runAIGenerateQuiz() {
       const btn = document.getElementById('aiGenBtn');
       btn.disabled = true;
-      btn.textContent = '🤖 AI 正在出題中...';
+      btn.textContent = '🤖 AI 正在分析教材並出題中...';
       try {
-        const imgEl = document.getElementById('aiImagePreview');
         const res = await fetch('/api/ai/generate-quiz', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt_text: document.getElementById('aiMaterialText').value,
-            image_data: imgEl.style.display !== 'none' ? imgEl.src : null,
+            file_name: localAiFile ? localAiFile.name : null,
+            file_data: localAiFile ? localAiFile.dataUrl : null,
             num_questions: parseInt(document.getElementById('aiNumQ').value, 10),
             qtype: document.getElementById('aiQType').value,
           }),
