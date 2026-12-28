@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>InterAct AI 高互動課堂 - 教師主控台 (GitHub + Supabase)</title>
+  <title>InterAct AI 互動課堂 — 教師主控台</title>
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -17,80 +17,143 @@
   </script>
   <script src="./app-core.js"></script>
 </head>
-<body>
-  <header class="app-header">
-    <div class="brand">
-      <div class="brand-logo">IA</div>
+<body class="teacher-body">
+  <!-- Live Danmaku Floating Overlay (visible across all stages) -->
+  <div class="danmaku-layer" id="danmakuLayer"></div>
+
+  <!-- Top Navigation Bar: Brand + 4-Stage Classroom Flow + Compact Status -->
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-mascot">IA</div>
       <div>
-        <span id="courseTitleDisplay">AI 高互動 InterAct 課堂</span>
-        <span class="badge badge-indigo" style="margin-left:8px;">場次：<span id="roomCodeBadge">------</span></span>
+        <div class="brand-title" id="courseTitleDisplay">AI 高互動 InterAct 課堂</div>
+        <div class="brand-sub">
+          <span id="sbStatusBadge" class="badge badge-amber" style="padding:1px 8px;font-size:11px;">本機體驗模式</span>
+          <span id="aiStatusBadge" class="badge badge-amber" style="padding:1px 8px;font-size:11px;">離線示範 AI</span>
+        </div>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <span id="sbStatusBadge" class="badge badge-amber">本機體驗模式（請設定 Supabase）</span>
-      <span id="aiStatusBadge" class="badge badge-amber">離線示範 AI</span>
-      <button class="btn btn-sm" onclick="spawnDemoStudents()">+ 模擬學生</button>
-      <button class="btn btn-sm" onclick="simulateResponses()">⚡ 模擬作答</button>
-      <button class="btn btn-sm" onclick="openStudentPreview()">📱 開啟學生端</button>
-      <a class="btn btn-sm" href="./guide/index.html" target="_blank">📖 建置教學</a>
-      <button class="btn btn-sm" id="lockTeacherBtn" onclick="lockTeacherScreen()" style="display:none;">🔒 鎖定畫面</button>
-      <button class="btn btn-sm btn-primary" onclick="openModal('settingsModal')">⚙️ 系統設定</button>
+
+    <!-- Natural Classroom Flow: 4 Distinct Teaching Stages (Zero Duplicate Menus!) -->
+    <nav class="stage-stepper" aria-label="教學四階段">
+      <button class="step-tab active-1" id="tab1" onclick="goStage(1)"><span class="step-num">1</span>開課進場</button>
+      <button class="step-tab" id="tab2" onclick="goStage(2)"><span class="step-num">2</span>教材講課</button>
+      <button class="step-tab" id="tab3" onclick="goStage(3)"><span class="step-num">3</span>課堂互動</button>
+      <button class="step-tab" id="tab4" onclick="goStage(4)"><span class="step-num">4</span>下課收尾</button>
+    </nav>
+
+    <div class="top-right">
+      <button class="pill pill-room" onclick="goStage(1)" title="切換到開課進場顯示大 QR Code">📲 場次 <span id="roomCodeBadge">------</span></button>
+      <button class="pill pill-online" onclick="openModal('rosterModal')" title="查看線上名單、分組與加分"><span class="dot-green"></span>線上 <span id="onlineCount">0</span>/<span id="totalCount">0</span></button>
+
+      <!-- All Testing/Demo Tools Consolidated into ONE Dropdown -->
+      <div class="dropdown">
+        <button class="pill" onclick="toggleTestMenu()">🧪 體驗測試 ▾</button>
+        <div class="dropdown-menu" id="testMenu">
+          <button class="dropdown-item" onclick="closeTestMenu();spawnDemoStudents()">➕ 新增模擬學生</button>
+          <button class="dropdown-item" onclick="closeTestMenu();simulateResponses()">⚡ 模擬全班作答</button>
+          <button class="dropdown-item" onclick="closeTestMenu();openStudentPreview()">📱 開啟學生端預覽</button>
+        </div>
+      </div>
+
+      <button class="pill" id="lockTeacherBtn" onclick="lockTeacherScreen()" style="display:none;">🔒 鎖定</button>
+      <button class="pill" style="background:var(--primary);color:#fff;border-color:var(--primary);" onclick="openModal('settingsModal')">⚙️ 設定</button>
     </div>
   </header>
 
-  <main class="teacher-layout">
-    <section class="stage-panel" id="stagePanel">
-      <!-- Top Stage Mode Switcher (Interactive Dashboard vs. PDF/PPTX/AI Presentation Mode) -->
-      <div id="stageModeBar" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:var(--surface-2);border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap;z-index:30;">
-        <div style="display:flex;gap:6px;">
-          <button class="btn btn-sm btn-primary" id="tabInteractBtn" onclick="switchStageMode('interact')">📊 即時互動看板</button>
-          <button class="btn btn-sm" id="tabPresenterBtn" onclick="switchStageMode('presenter')">🖥️ 教材簡報上課</button>
-          <button class="btn btn-sm" onclick="startNewSession()" title="清空目前畫面與舊紀錄，開啟全新場次">🧹 清空開新課</button>
+  <!-- Main Stage Canvas -->
+  <main class="main-canvas">
+    <!-- ================================================================ -->
+    <!-- 階段 ①：開課進場（投影級 QR Code ＋ PIN 保護 ＋ 學生泡泡進場牆）  -->
+    <!-- ================================================================ -->
+    <section class="stage-view active" id="stage1">
+      <div class="checkin-grid">
+        <!-- Left: Projectable QR Code & Classroom Access Controls -->
+        <div class="card qr-hero-card">
+          <div style="font-size:13.5px;font-weight:900;color:#ea580c;letter-spacing:1px;">STEP 1 ｜ 全班手機掃碼進場</div>
+          <div class="qr-frame" id="qrcodeBox"></div>
+          <div><span class="room-big" id="roomBigCode">------</span></div>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;word-break:break-all;" id="joinUrlText">設定 Supabase 後產生跨網 QR Code</div>
+
+          <!-- Room PIN & Lock Controls -->
+          <div style="background:#fff;border:1.5px solid #fed7aa;border-radius:14px;padding:10px 12px;margin-bottom:12px;text-align:left;">
+            <div style="display:flex;gap:5px;align-items:center;margin-bottom:6px;">
+              <input id="roomPinInput" placeholder="進場密碼（選填）" style="flex:1;min-width:0;padding:6px 9px;font-size:12.5px;" />
+              <button class="btn btn-sm" title="隨機產生 4 碼進場密碼" onclick="generateRandomRoomPin()">🎲 4碼</button>
+              <button class="btn btn-sm btn-orange" onclick="applyRoomPin()">設定</button>
+            </div>
+            <div id="activePinBanner" style="display:none;background:#ffedd5;border:1px solid #fdba74;border-radius:10px;padding:6px 10px;margin-bottom:6px;justify-content:space-between;align-items:center;">
+              <span style="font-size:13px;color:#9a3412;font-weight:800;">🔑 本堂進場 PIN：<strong id="activePinText" style="font-size:19px;letter-spacing:2px;color:#ea580c;"></strong></span>
+              <button class="btn btn-sm" style="padding:2px 8px;font-size:11px;" onclick="clearRoomPin()">取消</button>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span id="roomAccessBadge" style="font-size:12px;color:var(--text-muted);font-weight:700;">🔓 公開掃碼加入</span>
+              <button class="btn btn-sm" id="roomLockToggleBtn" onclick="toggleRoomLock()">🔒 鎖定教室</button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn btn-sm" onclick="copyJoinUrl()">📋 複製連結</button>
+            <button class="btn btn-sm" onclick="startNewSession()">🔄 換新場次</button>
+          </div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+
+        <!-- Right: Lively Student Arrival Bubble Wall -->
+        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+              <div>
+                <h2 style="font-size:22px;">👋 歡迎進場！看看誰已經來了</h2>
+                <p style="font-size:13.5px;color:var(--text-muted);">學生掃碼後名字會即時彈跳出現；開課前可順手分組或管理積分。</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-sm btn-orange" onclick="quickFunGroups()">🎲 一鍵趣味分組</button>
+                <button class="btn btn-sm" onclick="openModal('rosterModal')">👥 詳細名單與加分</button>
+              </div>
+            </div>
+
+            <div class="student-bubbles" id="studentWall">
+              <div style="color:var(--text-muted);font-size:14px;padding:28px 10px;">⏳ 等待學生掃描左側 QR Code 加入教室...（或點右上角「🧪 體驗測試 → 新增模擬學生」搶先體驗）</div>
+            </div>
+          </div>
+
+          <div style="margin-top:26px;padding-top:16px;border-top:1.5px dashed var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <span style="font-size:13.5px;color:var(--text-muted);">💡 全班進場後，切到下一階段即可把 90% 空間還給數位黑板！</span>
+            <button class="btn btn-blue" style="padding:11px 22px;font-size:15px;" onclick="goStage(2)">進入 ② 教材講課 →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 階段 ②：教材講課（數位黑板 PDF/PPTX 放映・縮放・紅筆・簡報提示詞） -->
+    <!-- ================================================================ -->
+    <section class="stage-view" id="stage2">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+        <div>
+          <span style="background:var(--s2-soft);color:#0369a1;padding:4px 12px;border-radius:99px;font-size:12.5px;font-weight:900;">STEP 2 ｜ 數位黑板講解舞台</span>
+          <span style="margin-left:8px;font-size:13.5px;color:var(--text-muted);">支援 PDF / PPTX 放映、50%～300% 縮放（雙指/滾輪）、拖曳與紅筆標註</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <input type="file" id="presenterFileInput" accept=".pdf,.pptx,.ppt,.docx,.txt,.md,image/*" style="display:none;" onchange="if(this.files[0]) openTeachingMaterialToPresent(this.files[0])" />
-          <button class="btn btn-sm" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 上課</button>
+          <button class="btn btn-sm btn-blue" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 教材</button>
           <button class="btn btn-sm btn-accent" onclick="openModal('aiDeckModal')">🎨 簡報提示詞產生器</button>
           <button class="btn btn-sm" id="fullscreenBtn" onclick="toggleStageFullscreen()">⛶ 全螢幕</button>
         </div>
       </div>
 
-      <div class="danmaku-layer" id="danmakuLayer" style="top:54px;"></div>
-
-      <!-- Mode A: Interactive Results Stage -->
-      <div class="stage-body" id="stageBody">
-        <div style="text-align:center;padding:56px 20px;max-width:680px;margin:0 auto;">
-          <div style="font-size:52px;margin-bottom:12px;">🎯</div>
-          <h2 style="font-size:26px;margin-bottom:10px;">InterAct AI 高互動課堂（GitHub Pages 雲端版）</h2>
-          <p style="color:var(--text-muted);margin-bottom:20px;">
-            與教學影片完全相同的「個人 Supabase + Gemini API」零主機費架構！<br/>
-            點擊右上角 <strong>⚙️ 系統設定</strong> 填入您的 Supabase Project ID 與 Publishable Key，全班手機掃 QR Code 即可跨網路即時互動。
-          </p>
-          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-            <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 上課</button>
-            <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 簡報提示詞產生器 (NotebookLM / Gemini)</button>
-            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 教材出題</button>
-            <button class="btn" onclick="openModal('textPollModal')">📝 立即文字派題</button>
-            <button class="btn" onclick="openCameraModal()">📷 全班相機 AI 辨識</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Mode B: Fullscreen-Capable PDF / PPTX / AI Slide Presenter Stage -->
-      <div id="presenterStage" style="display:none;flex:1;flex-direction:column;background:#0f172a;position:relative;overflow:hidden;">
-        <div id="presenterViewport" style="flex:1;display:flex;align-items:safe center;justify-content:safe center;padding:16px;position:relative;overflow:auto;touch-action:pan-x pan-y;">
-          <!-- Empty state when no file loaded yet -->
-          <div id="presenterEmpty" style="text-align:center;color:#e2e8f0;max-width:520px;padding:28px;">
-            <div style="font-size:54px;margin-bottom:10px;">🖥️</div>
-            <h3 style="font-size:22px;margin-bottom:8px;">開啟教材直接上課（支援全螢幕、縮放與畫筆標註）</h3>
-            <p style="color:#94a3b8;font-size:14px;margin-bottom:20px;">支援直接放映 <strong>PDF 講義</strong>、<strong>PPTX 簡報</strong>（支援數位黑板放大縮小、拖曳移動與紅筆標註）；也可用 <strong>簡報提示詞產生器</strong> 到 NotebookLM / Gemini 做好簡報後下載回來上課！</p>
+      <div class="board-shell" id="stagePanel">
+        <div id="presenterViewport" style="flex:1;display:flex;align-items:safe center;justify-content:safe center;padding:18px;position:relative;overflow:auto;touch-action:pan-x pan-y;">
+          <div id="presenterEmpty" style="text-align:center;color:#e2e8f0;max-width:540px;padding:34px 18px;">
+            <div style="font-size:56px;margin-bottom:10px;">🖥️</div>
+            <h3 style="font-size:22px;margin-bottom:8px;">開啟教材開始上課（配合教室數位黑板）</h3>
+            <p style="color:#94a3b8;font-size:14px;margin-bottom:22px;">支援直接放映 <strong>PDF 講義</strong> 或 <strong>PPTX 簡報</strong>，可放大縮小、紅筆畫重點、全螢幕投影，並一鍵把畫面推給全班互動！</p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-              <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 選擇 PDF / PPTX 上課</button>
+              <button class="btn btn-blue" onclick="document.getElementById('presenterFileInput').click()">📂 選擇本機 PDF / PPTX 檔案</button>
               <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 產生 NotebookLM / Gemini 簡報提示詞</button>
             </div>
           </div>
 
-          <!-- Slide Display Surface + Pen Canvas Overlay -->
           <div id="slideFrameWrap" style="display:none;position:relative;flex-shrink:0;align-items:center;justify-content:center;">
             <canvas id="pdfSlideCanvas" style="display:none;border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.45);background:#fff;"></canvas>
             <div id="htmlSlideCard" style="display:none;width:960px;aspect-ratio:16/9;border-radius:14px;box-shadow:0 18px 46px rgba(0,0,0,.5);overflow:auto;position:relative;flex-direction:column;justify-content:space-between;padding:30px 38px;transform-origin:top left;"></div>
@@ -98,20 +161,18 @@
           </div>
         </div>
 
-        <!-- Optional Teacher Speaker Notes Bar -->
         <div id="presenterNotesBar" style="display:none;background:#1e293b;color:#cbd5e1;font-size:12.5px;padding:7px 16px;border-top:1px solid #334155;">
           <strong style="color:#a5b4fc;">🗣️ 講者備忘稿：</strong><span id="presenterNotesText"></span>
         </div>
 
-        <!-- Presenter Control Toolbar -->
         <div id="presenterToolbar" style="display:none;background:#0b1120;color:#e2e8f0;padding:10px 16px;border-top:1px solid #1e293b;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm" onclick="presenterPrev()">◀ 上一頁</button>
-            <span id="presenterPageCounter" style="font-weight:800;font-size:13.5px;min-width:64px;text-align:center;color:#f8fafc;">1 / 1</span>
+            <span id="presenterPageCounter" style="font-weight:900;font-size:13.5px;min-width:60px;text-align:center;color:#f8fafc;">1 / 1</span>
             <button class="btn btn-sm" onclick="presenterNext()">下一頁 ▶</button>
             <span style="width:1px;height:20px;background:#334155;margin:0 4px;"></span>
             <button class="btn btn-sm" title="縮小畫面 (-)" onclick="zoomPresenter(-0.15)">➖</button>
-            <button class="btn btn-sm" id="presenterZoomLabel" title="點擊恢復 100% 最適大小 (0)" onclick="resetPresenterZoom()" style="min-width:58px;">100%</button>
+            <button class="btn btn-sm" id="presenterZoomLabel" title="點擊恢復 100% 最適大小 (0)" onclick="resetPresenterZoom()" style="min-width:56px;">100%</button>
             <button class="btn btn-sm" title="放大畫面 (+)" onclick="zoomPresenter(0.15)">➕</button>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -122,95 +183,119 @@
               <option value="academic_blue">📘 學院藍白</option>
               <option value="clean_mint">🌿 清新淺綠</option>
             </select>
-            <button class="btn btn-sm btn-primary" onclick="pushCurrentSlideToPinboard()" title="將目前畫面推送到全班手機上讓學生標註重點">📌 推本頁給全班畫板</button>
-            <button class="btn btn-sm btn-accent" onclick="aiQuizFromCurrentSlide()" title="直接針對目前這頁內容讓 AI 出題">✨ 本頁 AI 出題</button>
+            <button class="btn btn-sm btn-blue" onclick="pushCurrentSlideToPinboard()">📌 推本頁畫板</button>
+            <button class="btn btn-sm btn-accent" onclick="aiQuizFromCurrentSlide()">✨ 本頁 AI 出題</button>
             <button class="btn btn-sm btn-success" id="exportPptxBtn" style="display:none;" onclick="downloadCurrentDeckPptx()">📥 下載 .pptx</button>
             <button class="btn btn-sm" onclick="toggleStageFullscreen()">⛶ 全螢幕</button>
           </div>
         </div>
       </div>
+    </section>
 
-      <div class="subtitle-bar" id="subtitleBar" style="display:none;">
-        <div class="subtitle-orig" id="subOrig">等待語音輸入中...</div>
-        <div class="subtitle-trans" id="subTrans">Live Translated Caption</div>
+    <!-- ================================================================ -->
+    <!-- 階段 ③：課堂互動（即時數據大看板 ＋ 歷史題目膠囊 ＋ 最新彈幕牆）    -->
+    <!-- ================================================================ -->
+    <section class="stage-view" id="stage3">
+      <!-- Compact History & Danmaku Bar -->
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;">
+          <span style="font-size:13px;font-weight:800;color:var(--text-muted);">🗂️ 本堂題目 (<span id="historyCount">0</span>)：</span>
+          <div id="historyList" style="display:flex;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;color:var(--text-muted);">尚未發布題目</span>
+          </div>
+        </div>
+        <button class="btn btn-sm" onclick="toggleDanmakuInbox()">💬 提問牆 (<span id="danmakuCountBadge">0</span>)</button>
+      </div>
+
+      <!-- Optional Expandable Danmaku Inbox -->
+      <div id="danmakuInboxCard" class="card" style="display:none;margin-bottom:14px;padding:14px 18px;background:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:14px;">💬 學生即時提問與彈幕紀錄</strong>
+          <button class="btn btn-sm" onclick="toggleDanmakuInbox()">收合</button>
+        </div>
+        <div id="danmakuList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;max-height:160px;overflow-y:auto;font-size:13px;">
+          <div style="color:var(--text-muted);">尚無學生提問</div>
+        </div>
+      </div>
+
+      <!-- Main Spacious Interactive Board -->
+      <div class="card" id="stageBody" style="min-height:440px;">
+        <div style="text-align:center;padding:58px 20px;max-width:560px;margin:0 auto;">
+          <div style="font-size:52px;margin-bottom:10px;">🚀</div>
+          <h2 style="font-size:24px;margin-bottom:8px;">準備發起第一個課堂互動！</h2>
+          <p style="color:var(--text-muted);font-size:14.5px;">
+            直接點擊畫面最下方的「<strong>教學快捷 Dock</strong>」發起 <strong>📚 AI 出題</strong>、<strong>📝 派題畫板</strong>、<strong>☁️ 文字雲</strong> 或 <strong>📷 相機辨識</strong>，全班作答結果與 AI 診斷將即時呈現於此！
+          </p>
+        </div>
       </div>
     </section>
 
-    <aside class="control-sidebar">
-      <div class="card" style="text-align:center;">
-        <div class="card-title">
-          <span>📲 加入場次</span>
-          <span class="badge badge-green">線上 <span id="onlineCount">0</span> / <span id="totalCount">0</span> 人</span>
-        </div>
-        <div id="qrcodeBox" style="display:inline-block;padding:10px;background:#fff;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;min-width:160px;"></div>
-        <div style="font-size:11.5px;color:var(--text-muted);word-break:break-all;margin-bottom:8px;" id="joinUrlText">設定 Supabase 後產生跨網 QR Code</div>
-        <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;">
-          <button class="btn btn-sm" onclick="copyJoinUrl()">📋 複製連結</button>
-          <button class="btn btn-sm" onclick="openModal('rosterModal')">👥 名單與分組</button>
-          <button class="btn btn-sm" title="結束本場次並換一組全新的場次代碼" onclick="startNewSession()">🔄 換新場次</button>
-        </div>
-        <div style="border-top:1px dashed var(--border);padding-top:10px;text-align:left;">
-          <div style="display:flex;gap:5px;align-items:center;margin-bottom:6px;">
-            <input id="roomPinInput" placeholder="進場密碼（選填）" style="flex:1;min-width:0;padding:6px 8px;font-size:12.5px;" />
-            <button class="btn btn-sm" title="隨機產生 4 碼進場密碼" onclick="generateRandomRoomPin()">🎲 4碼</button>
-            <button class="btn btn-sm btn-primary" onclick="applyRoomPin()">設定</button>
+    <!-- ================================================================ -->
+    <!-- 階段 ④：下課收尾（Exit Ticket 課後回饋 ＋ AI 課堂總評與匯出）       -->
+    <!-- ================================================================ -->
+    <section class="stage-view" id="stage4">
+      <div class="wrapup-grid">
+        <!-- Left: Exit Ticket -->
+        <div class="card" style="background:linear-gradient(180deg,#fff,#fefce8);border-color:#fde047;">
+          <span style="background:#fef08a;color:#854d0e;padding:4px 12px;border-radius:99px;font-size:12.5px;font-weight:900;">收尾第 1 步 ｜ 收集學習證據</span>
+          <h2 style="font-size:22px;margin:10px 0 6px;">🌟 Exit Ticket 課後回饋單</h2>
+          <p style="font-size:13.5px;color:var(--text-muted);margin-bottom:14px;">下課前 2 分鐘，由 AI 根據本節內容生成反思題，即時統計全班星等與心得！</p>
+          <div style="background:#fff;border-radius:16px;padding:16px;border:1.5px solid #fde047;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+            <div>
+              <div style="font-size:36px;font-weight:900;color:#ca8a04;line-height:1;">⭐ <span id="etAvgStar">0.0</span></div>
+              <div style="font-size:12.5px;color:#854d0e;margin-top:4px;">平均星等（已收到 <span id="etRespCount">0</span> 份）</div>
+            </div>
+            <button class="btn btn-orange" onclick="generateExitTicket()">✨ AI 生成並發送 Exit Ticket</button>
           </div>
-          <div id="activePinBanner" style="display:none;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:6px 10px;margin-bottom:6px;justify-content:space-between;align-items:center;">
-            <span style="font-size:12.5px;color:#312e81;">🔑 本堂進場 PIN：<strong id="activePinText" style="font-size:17px;letter-spacing:2px;color:#4338ca;"></strong></span>
-            <button class="btn btn-sm" style="padding:2px 7px;font-size:11px;" onclick="clearRoomPin()">取消</button>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span id="roomAccessBadge" style="font-size:11.5px;color:var(--text-muted);">🔓 公開掃碼加入</span>
-            <button class="btn btn-sm" id="roomLockToggleBtn" onclick="toggleRoomLock()">🔒 鎖定教室</button>
+          <div id="etPromptDisplay" style="font-size:13.5px;font-weight:700;color:#854d0e;margin-bottom:10px;display:none;"></div>
+          <div id="etReflectionsBox" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;">
+            <div style="font-size:13px;color:var(--text-muted);">尚未發送 Exit Ticket，點上方按鈕即可推播給全班學生。</div>
           </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-title"><span>🚀 課堂活動</span></div>
-        <div class="action-grid">
-          <button class="action-tile" onclick="openModal('aiQuizModal')"><span class="ico">📚</span><span>PDF / PPTX AI 出題</span></button>
-          <button class="action-tile" onclick="openModal('textPollModal')"><span class="ico">📝</span><span>文字派題 / 畫板</span></button>
-          <button class="action-tile" onclick="launchWordCloudPrompt()"><span class="ico">☁️</span><span>即時文字雲</span></button>
-          <button class="action-tile" onclick="openCameraModal()"><span class="ico">📷</span><span>全班相機辨識</span></button>
+        <!-- Right: Session Report & Clean Reset -->
+        <div class="card" style="background:linear-gradient(180deg,#fff,#ecfdf5);border-color:#6ee7b7;">
+          <span style="background:#d1fae5;color:#065f46;padding:4px 12px;border-radius:99px;font-size:12.5px;font-weight:900;">收尾第 2 步 ｜ 留存教學成果</span>
+          <h2 style="font-size:22px;margin:10px 0 6px;">📑 AI 課堂互動報告與歸檔</h2>
+          <p style="font-size:13.5px;color:var(--text-muted);margin-bottom:14px;">一鍵整合參與率、作答明細、彈幕與 AI 課堂總評，並可匯出 PDF / Excel 成績表。</p>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px;text-align:center;">
+            <div style="background:#fff;padding:12px;border-radius:14px;border:1px solid #a7f3d0;"><div style="font-size:24px;font-weight:900;color:#059669;" id="wrapStudents">0</div><div style="font-size:12px;color:var(--text-muted);">參與學生</div></div>
+            <div style="background:#fff;padding:12px;border-radius:14px;border:1px solid #a7f3d0;"><div style="font-size:24px;font-weight:900;color:#059669;" id="wrapActivities">0</div><div style="font-size:12px;color:var(--text-muted);">互動題數</div></div>
+            <div style="background:#fff;padding:12px;border-radius:14px;border:1px solid #a7f3d0;"><div style="font-size:24px;font-weight:900;color:#059669;" id="wrapResponses">0</div><div style="font-size:12px;color:var(--text-muted);">作答總數</div></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-success" style="flex:1;padding:11px;" onclick="generateSessionReport()">📑 產生 AI 課堂總評報告</button>
+            <button class="btn" onclick="startNewSession()">🧹 清空開新課</button>
+          </div>
+          <div style="margin-top:16px;padding-top:14px;border-top:1px dashed #a7f3d0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <span style="font-size:12.5px;color:#065f46;">🏫 使用教室公用電腦下課後？</span>
+            <button class="btn btn-sm btn-danger" onclick="wipePublicComputerData()">🧹 公用電腦登出（清除金鑰）</button>
+          </div>
         </div>
       </div>
+    </section>
 
-      <div class="card">
-        <div class="card-title"><span>🧰 課堂工具與語言輔助</span></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <button class="btn btn-sm" onclick="document.getElementById('presenterFileInput').click()">📂 開啟教材上課</button>
-          <button class="btn btn-sm btn-accent" onclick="openModal('aiDeckModal')">🎨 簡報提示詞</button>
-          <button class="btn btn-sm" onclick="pickRandomStudent()">🎲 星空抽籤</button>
-          <button class="btn btn-sm" onclick="toggleTimerWidget()">⏱️ 計時器</button>
-          <button class="btn btn-sm" onclick="openModal('subtitleModal')">🎙️ 字幕 / 口譯</button>
-          <button class="btn btn-sm" id="danmakuToggleBtn" onclick="toggleDanmaku()">💬 彈幕：開</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title"><span>📊 課後整理</span></div>
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          <button class="btn btn-accent" onclick="generateExitTicket()">✨ AI 生成 Exit Ticket</button>
-          <button class="btn btn-danger" onclick="generateSessionReport()">📑 下課並產生報告</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title"><span>🗂️ 歷史題目</span><span id="historyCount" style="font-size:12px;">0 題</span></div>
-        <div id="historyList" style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;">
-          <div style="font-size:12.5px;color:var(--text-muted);text-align:center;padding:8px;">尚無題目紀錄</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title"><span>💬 最新提問牆</span></div>
-        <div id="danmakuList" style="display:flex;flex-direction:column;gap:5px;max-height:130px;overflow-y:auto;font-size:12.5px;">
-          <div style="color:var(--text-muted);text-align:center;">尚無學生提問</div>
-        </div>
-      </div>
-    </aside>
+    <!-- Live Subtitles Bar (shared across stages) -->
+    <div class="subtitle-bar" id="subtitleBar" style="display:none;">
+      <div class="subtitle-orig" id="subOrig">等待語音輸入中...</div>
+      <div class="subtitle-trans" id="subTrans">Live Translated Caption</div>
+    </div>
   </main>
+
+  <!-- Floating Bottom Classroom Dock: Every Interactive & Control Tool Appears ONCE! -->
+  <div class="dock-wrap">
+    <div class="classroom-dock">
+      <button class="dock-btn d-purple" onclick="openModal('aiQuizModal')" title="PDF / PPTX / 截圖 AI 自動出題"><span class="ico">📚</span><span>AI 出題</span></button>
+      <button class="dock-btn d-purple" onclick="openModal('textPollModal')" title="選擇題 / 簡答 / 畫板標註 / 作業拍照"><span class="ico">📝</span><span>派題畫板</span></button>
+      <button class="dock-btn d-blue" onclick="launchWordCloudPrompt()" title="發起即時動態文字雲"><span class="ico">☁️</span><span>文字雲</span></button>
+      <button class="dock-btn d-blue" onclick="openCameraModal()" title="全班免載具 10 模式鏡頭 AI 辨識"><span class="ico">📷</span><span>相機辨識</span></button>
+      <div class="dock-sep"></div>
+      <button class="dock-btn d-orange" onclick="pickRandomStudent()" title="全螢幕星空隨機抽籤"><span class="ico">🎲</span><span>星空抽籤</span></button>
+      <button class="dock-btn d-orange" onclick="toggleTimerWidget()" title="浮動課堂倒數計時器"><span class="ico">⏱️</span><span>計時器</span></button>
+      <button class="dock-btn d-green" onclick="openModal('subtitleModal')" title="即時語音轉錄與多語口譯字幕"><span class="ico">🎙️</span><span>字幕口譯</span></button>
+      <button class="dock-btn d-green" id="danmakuToggleBtn" onclick="toggleDanmaku()" title="開關大螢幕彈幕飄過"><span class="ico">💬</span><span>彈幕：開</span></button>
+    </div>
+  </div>
 
   <!-- Floating Timer -->
   <div class="timer-float" id="timerFloat">
@@ -237,7 +322,7 @@
     <div style="font-size:20px;margin-top:8px;color:#c7d2fe;">抽中的是</div>
     <div class="picker-name" id="pickerWinnerName">...</div>
     <div style="display:flex;gap:12px;margin-top:16px;">
-      <button class="btn btn-accent" onclick="awardPickedStudent()">⭐ 加 1 分並關閉</button>
+      <button class="btn btn-orange" onclick="awardPickedStudent()">⭐ 加 1 分並關閉</button>
       <button class="btn" onclick="pickRandomStudent()">🎲 再抽一位</button>
       <button class="btn" onclick="closePicker()">關閉</button>
     </div>
@@ -286,37 +371,33 @@ D. 備課、批改與回饋占走所有時間</textarea>
     </div>
   </div>
 
-  <!-- MODAL: AI Quiz (Supports PDF, PPTX, DOCX, Images, Clipboard Screenshot & Text) -->
+  <!-- MODAL: AI Quiz (PDF, PPTX, DOCX, Images, Clipboard & Page Range) -->
   <div class="modal-backdrop" id="aiQuizModal">
     <div class="modal modal-lg">
       <div class="modal-head">
-        <h3>✨ AI 智慧教材分析出題（支援 PDF / PPTX / 截圖 / 課文）</h3>
+        <h3>📚 AI 智慧教材分析出題（支援 PDF / PPTX / 截圖 / 課文）</h3>
         <button class="btn btn-sm" onclick="closeModal('aiQuizModal')">✕</button>
       </div>
-
-      <!-- Drag & Drop / File Upload Zone -->
       <div class="form-group">
-        <label>📂 上傳教學檔案（支援 <code>.pdf</code> 講義考卷、<code>.pptx</code> 簡報、<code>.docx</code>、圖片，或直接按 <code>Ctrl+V</code> 貼上截圖）</label>
+        <label>📂 上傳教學檔案（支援 <code>.pdf</code>、<code>.pptx</code>、<code>.docx</code>、圖片，或直接 <code>Ctrl+V</code> 貼上截圖）</label>
         <div id="aiDropZone"
              onclick="document.getElementById('aiDocInput').click()"
              ondragover="event.preventDefault();this.style.borderColor='var(--primary)';this.style.background='var(--primary-soft)';"
-             ondragleave="this.style.borderColor='var(--border)';this.style.background='var(--surface-2)';"
+             ondragleave="this.style.borderColor='var(--border-cool)';this.style.background='#f8fafc';"
              ondrop="handleAiDocDrop(event)"
-             style="border:2px dashed var(--border);background:var(--surface-2);border-radius:12px;padding:18px;text-align:center;cursor:pointer;transition:all .15s;">
+             style="border:2px dashed var(--border-cool);background:#f8fafc;border-radius:14px;padding:18px;text-align:center;cursor:pointer;">
           <div style="font-size:28px;margin-bottom:4px;">📕 📊 🖼️</div>
-          <div style="font-weight:700;font-size:14px;color:var(--primary);">點擊選擇檔案，或將 PDF / PPTX / 圖片直接拖曳到此處</div>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">自動解析簡報每一頁文字、講者備忘稿、內嵌圖表，以及 PDF 圖文與掃描頁面</div>
+          <div style="font-weight:800;font-size:14px;color:var(--primary);">點擊選擇檔案，或將 PDF / PPTX / 圖片直接拖曳到此處</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">自動解析簡報文字、講者備忘稿、內嵌圖表，以及 PDF 圖文與掃描頁面</div>
           <input type="file" id="aiDocInput" accept=".pdf,.pptx,.ppt,.docx,.txt,.md,image/*" style="display:none;" onchange="if(this.files[0]) loadAiTeachingDoc(this.files[0])" />
         </div>
-
-        <!-- Parsed Document Status Card -->
-        <div id="aiDocStatusBox" style="display:none;margin-top:10px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:10px 14px;">
+        <div id="aiDocStatusBox" style="display:none;margin-top:10px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:10px 14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div style="font-size:13.5px;font-weight:700;color:#312e81;" id="aiDocSummaryText">已載入教材</div>
+            <div style="font-size:13.5px;font-weight:800;color:#312e81;" id="aiDocSummaryText">已載入教材</div>
             <button class="btn btn-sm btn-danger" onclick="clearAiTeachingDoc()">✕ 移除檔案</button>
           </div>
           <div id="aiPageRangeWrap" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed #c7d2fe;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:12.5px;font-weight:700;color:#3730a3;">📑 指定出題頁碼 / 投影片範圍：</span>
+            <span style="font-size:12.5px;font-weight:800;color:#3730a3;">📑 指定頁碼 / 投影片範圍：</span>
             <input id="aiPageRangeInput" placeholder="留空＝全部（例：1-5 或 2,4,7-9）" style="width:230px;padding:5px 9px;font-size:12.5px;" oninput="updateAiDocPreviewText()" />
             <span id="aiRangeHint" style="font-size:12px;color:#4338ca;"></span>
           </div>
@@ -327,44 +408,14 @@ D. 備課、批改與回饋占走所有時間</textarea>
           </details>
         </div>
       </div>
-
-      <div class="form-group">
-        <label>✏️ 補充教材文字或出題特別指示（可單獨貼上課文，或搭配上方 PDF/PPTX 指定出題方向）</label>
-        <textarea id="aiMaterialText" rows="3" placeholder="例如：請特別針對投影片中的實驗步驟與專有名詞出題，或直接在此貼上文章段落..."></textarea>
-      </div>
-
+      <div class="form-group"><label>✏️ 補充教材文字或出題特別指示</label><textarea id="aiMaterialText" rows="3" placeholder="例如：請特別針對實驗步驟與專有名詞出題，或直接貼上課文段落..."></textarea></div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;" class="form-group">
-        <div>
-          <label>出題數量</label>
-          <select id="aiNumQ">
-            <option value="2">2 題</option>
-            <option value="3" selected>3 題</option>
-            <option value="5">5 題</option>
-            <option value="8">8 題</option>
-            <option value="10">10 題</option>
-          </select>
-        </div>
-        <div>
-          <label>出題題型</label>
-          <select id="aiQType">
-            <option value="choice">單選題 (A/B/C/D)</option>
-            <option value="tf">是非題 (O / X)</option>
-            <option value="open">高層次思考簡答題</option>
-          </select>
-        </div>
-        <div>
-          <label>認知層次 / 難度</label>
-          <select id="aiDifficulty">
-            <option value="素養應用與情境理解">素養應用與情境分析</option>
-            <option value="基礎概念記憶與理解">基礎概念記憶檢核</option>
-            <option value="高階思辨與迷思概念診斷">迷思診斷與高階思辨</option>
-          </select>
-        </div>
+        <div><label>出題數量</label><select id="aiNumQ"><option value="2">2 題</option><option value="3" selected>3 題</option><option value="5">5 題</option><option value="8">8 題</option><option value="10">10 題</option></select></div>
+        <div><label>出題題型</label><select id="aiQType"><option value="choice">單選題 (A/B/C/D)</option><option value="tf">是非題 (O / X)</option><option value="open">高層次思考簡答題</option></select></div>
+        <div><label>認知層次 / 難度</label><select id="aiDifficulty"><option value="素養應用與情境理解">素養應用與情境分析</option><option value="基礎概念記憶與理解">基礎概念記憶檢核</option><option value="高階思辨與迷思概念診斷">迷思診斷與高階思辨</option></select></div>
       </div>
-
       <button class="btn btn-accent" style="width:100%;padding:11px;font-size:14.5px;margin-bottom:12px;" id="aiGenBtn" onclick="runAIGenerateQuiz()">✨ 開始分析教材並自動生成題組</button>
-
-      <div id="aiQuizPreviewBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+      <div id="aiQuizPreviewBox" style="display:none;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:14px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
           <div style="font-weight:800;font-size:15px;" id="aiGenTitle"></div>
           <span style="font-size:12px;color:var(--text-muted);">可單題逐一派發，或整份一次派發</span>
@@ -383,9 +434,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
         <button class="btn btn-sm" onclick="closeModal('aiDeckModal')">✕</button>
       </div>
       <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">
-        透過下方選項與自訂內容，秒速產生專業的簡報製作提示詞（<strong>不消耗 API 額度</strong>）！一鍵複製後貼到 <strong>NotebookLM（Studio 簡報）</strong> 或 <strong>Gemini</strong> 生成高質感簡報，下載 PDF / PPTX 回來點「📂 開啟教材上課」即可全螢幕互動教學！
+        不消耗 API 額度！透過下方選項秒速產生專業提示詞，複製貼到 <strong>NotebookLM</strong> 或 <strong>Gemini</strong> 產出簡報後，下載 PDF / PPTX 回來「② 教材講課」即可全螢幕互動放映！
       </p>
-
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="form-group">
         <div>
           <label>🎯 目標製作平台</label>
@@ -405,7 +455,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
           </select>
         </div>
       </div>
-
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;" class="form-group">
         <div>
           <label>📑 簡報張數</label>
@@ -433,54 +482,39 @@ D. 備課、批改與回饋占走所有時間</textarea>
           </select>
         </div>
       </div>
-
       <div class="form-group">
         <label>🎨 視覺風格與排版要求</label>
         <select id="promptStyle" onchange="buildSlidePrompt()">
-          <option value="科技深藍高對比風（深色背景配亮白／淺藍文字，投影清晰、現代感強，類似教育科技講座風格）" selected>🌌 科技深藍高對比（教室投影超清晰）</option>
+          <option value="科技深藍高對比風（深色背景配亮白／淺藍文字，投影清晰、現代感強）" selected>🌌 科技深藍高對比（教室投影超清晰）</option>
           <option value="現代學院藍白風（白底搭深藍標題與重點色塊，層次分明、資訊圖表清晰）">📘 現代學院藍白（知識圖表清晰）</option>
-          <option value="活潑插畫資訊圖表風（溫暖明亮色調、多用流程圖與情境插圖，提升學生專注度）">🎨 活潑插畫圖解（親和力高）</option>
-          <option value="極簡留白大字風（每頁不超過 40 字、大字體關鍵詞搭配大面積留白，避免文字牆）">🌿 極簡留白大字（視覺無負擔）</option>
+          <option value="活潑插畫資訊圖表風（溫暖明亮色調、多用流程圖與情境插圖）">🎨 活潑插畫圖解（親和力高）</option>
+          <option value="極簡留白大字風（每頁不超過 40 字、大字體關鍵詞搭配大面積留白）">🌿 極簡留白大字（視覺無負擔）</option>
         </select>
       </div>
-
       <div class="form-group">
         <label>✨ 進階教學元素（自由勾選）</label>
-        <div style="display:flex;flex-wrap:wrap;gap:10px 16px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;">
-          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer;"><input type="checkbox" id="optStory" checked onchange="buildSlidePrompt()" style="width:auto;" /> 生活情境導入案例</label>
-          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer;"><input type="checkbox" id="optInteract" checked onchange="buildSlidePrompt()" style="width:auto;" /> 穿插 2～3 頁課堂即時互動提問</label>
-          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer;"><input type="checkbox" id="optVisual" checked onchange="buildSlidePrompt()" style="width:auto;" /> 多用比較表 / 流程圖視覺化</label>
-          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer;"><input type="checkbox" id="optMisconception" checked onchange="buildSlidePrompt()" style="width:auto;" /> 加入常見迷思概念對照</label>
-          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer;"><input type="checkbox" id="optExitTicket" checked onchange="buildSlidePrompt()" style="width:auto;" /> 結尾附重點總結與 Exit Ticket</label>
+        <div style="display:flex;flex-wrap:wrap;gap:10px 16px;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px 14px;font-size:13px;">
+          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:700;cursor:pointer;"><input type="checkbox" id="optStory" checked onchange="buildSlidePrompt()" style="width:auto;" /> 生活情境導入案例</label>
+          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:700;cursor:pointer;"><input type="checkbox" id="optInteract" checked onchange="buildSlidePrompt()" style="width:auto;" /> 穿插 2～3 頁課堂即時互動提問</label>
+          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:700;cursor:pointer;"><input type="checkbox" id="optVisual" checked onchange="buildSlidePrompt()" style="width:auto;" /> 多用比較表 / 流程圖視覺化</label>
+          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:700;cursor:pointer;"><input type="checkbox" id="optMisconception" checked onchange="buildSlidePrompt()" style="width:auto;" /> 加入常見迷思概念對照</label>
+          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:700;cursor:pointer;"><input type="checkbox" id="optExitTicket" checked onchange="buildSlidePrompt()" style="width:auto;" /> 結尾附重點總結與 Exit Ticket</label>
         </div>
       </div>
-
       <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:10px;" class="form-group">
-        <div>
-          <label>📌 單元主題 / 課程名稱（選填）</label>
-          <input id="promptTopicInput" placeholder="例如：高一生物 — 光合作用與能量轉換" oninput="buildSlidePrompt()" />
-        </div>
-        <div>
-          <label>✏️ 自訂重點、必考內容或特別指示（選填）</label>
-          <textarea id="promptCustomInput" rows="2" placeholder="例如：請特別強調光反應與固碳反應的場所差異，並加入一個日常植物照光的思考題..." oninput="buildSlidePrompt()"></textarea>
-        </div>
+        <div><label>📌 單元主題 / 課程名稱（選填）</label><input id="promptTopicInput" placeholder="例如：高一生物 — 光合作用" oninput="buildSlidePrompt()" /></div>
+        <div><label>✏️ 自訂重點、必考內容或特別指示（選填）</label><textarea id="promptCustomInput" rows="2" placeholder="例如：請強調光反應與固碳反應的場所差異..." oninput="buildSlidePrompt()"></textarea></div>
       </div>
-
-      <button class="btn btn-accent" style="width:100%;padding:10px;font-size:14.5px;margin-bottom:12px;" onclick="buildSlidePrompt(true)">✨ 產生 / 更新專屬簡報提示詞</button>
-
-      <div id="promptOutputBox" style="background:var(--surface-2);border:1px solid #c7d2fe;border-radius:12px;padding:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-          <strong style="font-size:14px;color:#312e81;">📋 產生的簡報提示詞（可直接微調編輯）</strong>
-          <span id="copyPromptStatus" style="font-size:12.5px;color:#059669;font-weight:700;"></span>
+      <div style="background:#f8fafc;border:1.5px solid #c7d2fe;border-radius:14px;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:14px;color:#312e81;">📋 產生的簡報提示詞（可直接編輯微調）</strong>
+          <span id="copyPromptStatus" style="font-size:12.5px;color:#059669;font-weight:800;"></span>
         </div>
-        <textarea id="generatedPromptArea" rows="9" style="width:100%;font-size:13px;line-height:1.65;background:#fff;margin-bottom:10px;"></textarea>
+        <textarea id="generatedPromptArea" rows="8" style="width:100%;font-size:13px;line-height:1.65;background:#fff;margin-bottom:10px;"></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary" style="flex:1.2;padding:10px;" onclick="copySlidePrompt()">📋 一鍵複製提示詞</button>
           <a class="btn btn-success" style="flex:1;padding:10px;" href="https://notebooklm.google.com/" target="_blank" onclick="copySlidePrompt(true)">📓 複製並前往 NotebookLM</a>
           <a class="btn btn-accent" style="flex:1;padding:10px;" href="https://gemini.google.com/" target="_blank" onclick="copySlidePrompt(true)">✨ 複製並前往 Gemini</a>
-        </div>
-        <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">
-          💡 在 NotebookLM（點右側 Studio → 簡報自訂提示）或 Gemini 做好簡報並下載 PDF / PPTX 後，回來點上方 <strong>「📂 開啟 PDF / PPTX 上課」</strong> 即可全螢幕放映並結合全班即時互動！
         </div>
       </div>
     </div>
@@ -517,8 +551,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
             </select>
           </div>
           <div class="form-group"><label>自訂判斷提示（選填）</label><input id="camCustomPrompt" placeholder="例如：計算畫面中比讚的人數" /></div>
-          <div id="camResultBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;display:none;">
-            <div style="font-weight:700;margin-bottom:8px;">請確認統計，再派送給全班</div>
+          <div id="camResultBox" style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:12px;display:none;">
+            <div style="font-weight:800;margin-bottom:8px;">請確認統計，再派送給全班</div>
             <div id="camCountsInputs" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;"></div>
             <div id="camDesc" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
             <button class="btn btn-primary" style="width:100%;" onclick="publishCameraResult()">📊 發布統計至大螢幕</button>
@@ -531,9 +565,9 @@ D. 備課、批改與回饋占走所有時間</textarea>
   <!-- MODAL: Roster & Groups -->
   <div class="modal-backdrop" id="rosterModal">
     <div class="modal modal-lg">
-      <div class="modal-head"><h3>👥 線上名單與分組管理</h3><button class="btn btn-sm" onclick="closeModal('rosterModal')">✕</button></div>
+      <div class="modal-head"><h3>👥 線上名單、趣味分組與積分</h3><button class="btn btn-sm" onclick="closeModal('rosterModal')">✕</button></div>
       <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:16px;">
-        <div style="background:var(--surface-2);padding:14px;border-radius:12px;">
+        <div style="background:#f8fafc;padding:14px;border-radius:14px;">
           <h4 style="margin-bottom:10px;">自動 / 手動分組</h4>
           <div style="display:flex;gap:6px;margin-bottom:8px;">
             <input type="number" id="groupCountInput" value="3" min="2" max="12" style="width:72px;" />
@@ -611,32 +645,38 @@ D. 備課、批改與回饋占走所有時間</textarea>
     </div>
   </div>
 
-  <!-- MODAL: System Settings (Exact Video InterAct Style!) -->
+  <!-- MODAL: System Settings (Consolidated Hub) -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
-      <div class="modal-head"><h3>⚙️ 系統設定（BYO-Supabase + Gemini AI）</h3><button class="btn btn-sm" onclick="closeModal('settingsModal')">✕</button></div>
+      <div class="modal-head">
+        <h3>⚙️ 系統設定（Supabase / Gemini / 密碼鎖）</h3>
+        <div style="display:flex;gap:6px;">
+          <a class="btn btn-sm" href="./guide/index.html" target="_blank">📖 26步建置教學</a>
+          <button class="btn btn-sm" onclick="closeModal('settingsModal')">✕</button>
+        </div>
+      </div>
       <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
-        InterAct 使用您自己的 <strong>Supabase</strong> 專案存放課堂資料，資料不經過他人；<strong>Gemini API Key</strong> 僅存於您本機瀏覽器，絕不會傳給學生端。
+        InterAct 使用您自己的 <strong>Supabase</strong> 專案存放課堂資料；<strong>Gemini API Key</strong> 僅存於您本機瀏覽器，絕不會傳給學生端。
       </p>
       <div class="form-group"><label>課程名稱</label><input id="cfgCourseTitle" placeholder="AI 高互動 InterAct 課堂" /></div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:12px 0;" />
       <div class="form-group">
         <label>Supabase 專案代碼或網址 (Project ID / URL)</label>
-        <input id="cfgSbProject" placeholder="例如：tvogrfkvfastsbpnpdhx 或 https://xxx.supabase.co" />
+        <input id="cfgSbProject" placeholder="例如：abcdefghijklmnpqrstu" />
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">路徑：Supabase 後台 → Project Settings → General → Project ID</div>
       </div>
       <div class="form-group">
         <label>Supabase Publishable Key (anon key)</label>
         <input id="cfgSbKey" placeholder="sb_publishable_... 或 eyJhbGci..." />
-        <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">路徑：Supabase 後台 → Project Settings → API Keys（請勿填 service_role / secret key）</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">路徑：Supabase 後台 → Project Settings → API Keys（請勿填 service_role）</div>
       </div>
       <div class="form-group">
         <label>學生端網址（留空則自動使用目前網頁同目錄下的 student.html）</label>
-        <input id="cfgStudentBase" placeholder="例如：https://你的帳號.github.io/interact_classroom/student.html" />
+        <input id="cfgStudentBase" placeholder="留空自動偵測" />
       </div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:12px 0;" />
       <div class="form-group">
-        <label>Gemini API Key（僅存本機，用於 AI 出題、鏡頭辨識、摘要、翻譯、批改與報告）</label>
+        <label>Gemini API Key（僅存本機）</label>
         <input id="cfgGeminiKey" type="password" placeholder="AIzaSy..." />
       </div>
       <div class="form-group">
@@ -648,20 +688,17 @@ D. 備課、批改與回饋占走所有時間</textarea>
           <option value="gemini-2.5-flash">gemini-2.5-flash（舊版帳號用）</option>
         </select>
       </div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:12px 0;" />
       <div class="form-group">
-        <label>🔒 教師端密碼鎖（選填：設定後開啟此網頁需輸入密碼才能進入教師介面）</label>
+        <label>🔒 教師端密碼鎖（選填）</label>
         <div style="display:flex;gap:8px;">
-          <input id="cfgTeacherPwd" type="password" placeholder="輸入新密碼（留空則維持目前設定）" style="flex:1;" />
+          <input id="cfgTeacherPwd" type="password" placeholder="輸入新密碼（留空維持目前設定）" style="flex:1;" />
           <button class="btn btn-sm" onclick="clearTeacherPassword()">移除密碼</button>
         </div>
         <div id="teacherPwdStatus" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;"></div>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:16px;flex-wrap:wrap;gap:8px;">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-danger btn-sm" onclick="startNewSession()">🔄 全新場次</button>
-          <button class="btn btn-danger btn-sm" onclick="wipePublicComputerData()">🧹 公用電腦登出（清除金鑰）</button>
-        </div>
+        <button class="btn btn-danger btn-sm" onclick="wipePublicComputerData()">🧹 公用電腦登出（清除金鑰）</button>
         <div style="display:flex;gap:8px;">
           <button class="btn" onclick="closeModal('settingsModal')">取消</button>
           <button class="btn btn-primary" onclick="saveSettings()">💾 儲存並連線</button>
@@ -672,7 +709,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
 
   <!-- Teacher Password Lock Overlay -->
   <div id="teacherLockOverlay" style="position:fixed;inset:0;background:linear-gradient(135deg,#0f172a,#1e1b4b);z-index:200;display:none;align-items:center;justify-content:center;padding:20px;">
-    <div style="background:#fff;border-radius:18px;padding:28px 26px;max-width:400px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);">
+    <div style="background:#fff;border-radius:20px;padding:28px 26px;max-width:400px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);">
       <div style="font-size:44px;margin-bottom:8px;">🔒</div>
       <h2 style="margin-bottom:6px;">InterAct 教師主控台已鎖定</h2>
       <p style="font-size:13.5px;color:var(--text-muted);margin-bottom:18px;">請輸入教師密碼以解鎖控制介面與設定</p>
@@ -686,31 +723,30 @@ D. 備課、批改與回饋占走所有時間</textarea>
   <script>
     const C = window.InterActCore;
     const CFG_KEY = 'interact_gh_teacher_cfg_v1';
+    const ROOM_STORAGE_KEY = 'interact_gh_active_room_v1';
+    const AVATAR_PALETTE = ['#f97316', '#0ea5e9', '#8b5cf6', '#10b981', '#ec4899', '#eab308'];
 
     let cfg = {
       courseTitle: 'AI 高互動 InterAct 課堂',
-      sbProject: '',
-      sbKey: '',
-      studentBase: '',
-      geminiKey: '',
-      geminiModel: 'gemini-3.5-flash-lite',
-      teacherPwdHash: '',
+      sbProject: '', sbKey: '', studentBase: '',
+      geminiKey: '', geminiModel: 'gemini-3.5-flash-lite', teacherPwdHash: '',
     };
+
+    function safeSessionGet(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
+    function safeSessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (_) {} }
+    try { localStorage.removeItem(ROOM_STORAGE_KEY); } catch (_) {}
 
     let sb = null;
     let sessionSynced = false;
     let lastSbError = '';
     let realtimeChannel = null;
-    const ROOM_STORAGE_KEY = 'interact_gh_active_room_v1';
-    function safeSessionGet(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
-    function safeSessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (_) {} }
-    try { localStorage.removeItem(ROOM_STORAGE_KEY); } catch (_) {}
     let roomCode = safeSessionGet(ROOM_STORAGE_KEY) || C.genRoomCode();
     safeSessionSet(ROOM_STORAGE_KEY, roomCode);
     let sessionCreatedAt = Date.now();
     let roomAccess = { pin_hash: '', pin_required: false, locked: false };
     let activePinPlain = '';
 
+    let currentStage = 1;
     let students = [];
     let groups = [];
     let activities = [];
@@ -735,6 +771,25 @@ D. 備課、批改與回饋占走所有時間</textarea>
     let isListening = false;
     const gradingInFlight = new Set();
 
+    // ---- 4-Stage Navigation ----
+    function goStage(n) {
+      currentStage = n;
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById('stage' + i).classList.toggle('active', i === n);
+        document.getElementById('tab' + i).className = 'step-tab' + (i === n ? ' active-' + i : '');
+      }
+      closeTestMenu();
+      if (n === 2 && presenterData) setTimeout(() => renderCurrentSlide(), 60);
+      if (n === 4) updateWrapupStats();
+    }
+    function toggleTestMenu() { document.getElementById('testMenu').classList.toggle('open'); }
+    function closeTestMenu() { document.getElementById('testMenu').classList.remove('open'); }
+    function toggleDanmakuInbox() {
+      const el = document.getElementById('danmakuInboxCard');
+      el.style.display = el.style.display === 'none' ? 'block' : 'none';
+    }
+
+    // ---- Config & Lock ----
     function loadCfg() {
       try {
         const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
@@ -758,64 +813,51 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const hasPwd = Boolean(cfg.teacherPwdHash);
       document.getElementById('lockTeacherBtn').style.display = hasPwd ? 'inline-flex' : 'none';
       document.getElementById('teacherPwdStatus').textContent = hasPwd
-        ? '✅ 目前已啟用教師密碼鎖（開啟分頁時需輸入密碼解鎖）'
-        : '尚未設定教師密碼（可直接開啟教師主控台）';
+        ? '✅ 已啟用教師密碼鎖（開啟分頁時需輸入密碼）'
+        : '尚未設定教師密碼';
     }
-
     function checkTeacherLockOnStartup() {
-      if (cfg.teacherPwdHash && sessionStorage.getItem('ia_teacher_unlocked') !== cfg.teacherPwdHash) {
+      if (cfg.teacherPwdHash && safeSessionGet('ia_teacher_unlocked') !== cfg.teacherPwdHash) {
         document.getElementById('teacherLockOverlay').style.display = 'flex';
         setTimeout(() => document.getElementById('unlockPwdInput').focus(), 100);
       }
     }
-
     function lockTeacherScreen() {
-      if (!cfg.teacherPwdHash) return alert('請先在「⚙️ 系統設定」設定教師端密碼');
-      sessionStorage.removeItem('ia_teacher_unlocked');
+      if (!cfg.teacherPwdHash) return alert('請先在「⚙️ 設定」設定教師密碼');
+      try { sessionStorage.removeItem('ia_teacher_unlocked'); } catch (_) {}
       document.getElementById('unlockPwdInput').value = '';
       document.getElementById('unlockErr').textContent = '';
       document.getElementById('teacherLockOverlay').style.display = 'flex';
     }
-
     async function unlockTeacherScreen() {
-      const inp = document.getElementById('unlockPwdInput').value;
-      const hash = await C.sha256Hex(inp);
+      const hash = await C.sha256Hex(document.getElementById('unlockPwdInput').value);
       if (hash === cfg.teacherPwdHash) {
-        sessionStorage.setItem('ia_teacher_unlocked', cfg.teacherPwdHash);
+        safeSessionSet('ia_teacher_unlocked', cfg.teacherPwdHash);
         document.getElementById('teacherLockOverlay').style.display = 'none';
-        document.getElementById('unlockPwdInput').value = '';
-        document.getElementById('unlockErr').textContent = '';
       } else {
         document.getElementById('unlockErr').textContent = '❌ 密碼錯誤，請再試一次';
       }
     }
-
     function clearTeacherPassword() {
-      if (!cfg.teacherPwdHash) return;
-      if (!confirm('確定要移除教師端密碼鎖嗎？')) return;
+      if (!cfg.teacherPwdHash || !confirm('確定移除教師端密碼鎖嗎？')) return;
       cfg.teacherPwdHash = '';
       document.getElementById('cfgTeacherPwd').value = '';
-      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-      sessionStorage.removeItem('ia_teacher_unlocked');
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); sessionStorage.removeItem('ia_teacher_unlocked'); } catch (_) {}
       updatePasswordUI();
-      alert('已移除教師端密碼鎖');
     }
-
     function resetForgotPassword() {
-      if (!confirm('忘記密碼重設將「清除此瀏覽器內所有已存的 Supabase 與 Gemini API 金鑰」，確定要清除並重設嗎？')) return;
-      localStorage.removeItem(CFG_KEY);
-      sessionStorage.removeItem('ia_teacher_unlocked');
+      if (!confirm('忘記密碼重設將「清除本機全部 Supabase 與 Gemini 金鑰」，確定重設嗎？')) return;
+      try { localStorage.removeItem(CFG_KEY); sessionStorage.removeItem('ia_teacher_unlocked'); } catch (_) {}
       location.reload();
     }
-
     function wipePublicComputerData() {
-      if (!confirm('公用電腦登出將清除此瀏覽器儲存的所有 Supabase 金鑰、Gemini API Key 與教師密碼，確保下位使用者無法使用您的帳號。確定清除嗎？')) return;
-      localStorage.removeItem(CFG_KEY);
-      sessionStorage.removeItem('ia_teacher_unlocked');
-      alert('✅ 已完全清除本機金鑰與設定！');
+      if (!confirm('公用電腦登出將清除本機所有 Supabase 金鑰、Gemini Key 與教師密碼，確定嗎？')) return;
+      try { localStorage.removeItem(CFG_KEY); sessionStorage.removeItem('ia_teacher_unlocked'); sessionStorage.removeItem(ROOM_STORAGE_KEY); } catch (_) {}
+      alert('✅ 已徹底清除本機金鑰！');
       location.reload();
     }
 
+    // ---- Room Access & QR Code ----
     function updateRoomAccessUI() {
       const badge = document.getElementById('roomAccessBadge');
       const btn = document.getElementById('roomLockToggleBtn');
@@ -833,7 +875,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
         btn.className = 'btn btn-sm btn-danger';
       } else if (roomAccess.pin_required) {
         badge.textContent = '🔑 已啟用進場密碼保護';
-        badge.style.color = '#4338ca';
+        badge.style.color = '#ea580c';
         btn.textContent = '🔒 鎖定教室';
         btn.className = 'btn btn-sm';
       } else {
@@ -850,12 +892,10 @@ D. 備課、批改與回饋占走所有時間</textarea>
       document.getElementById('roomPinInput').value = pin;
       await applyRoomPin(true);
     }
-
     async function clearRoomPin() {
       document.getElementById('roomPinInput').value = '';
       await applyRoomPin(true);
     }
-
     async function applyRoomPin(silent = false) {
       const pin = document.getElementById('roomPinInput').value.trim();
       if (pin) {
@@ -869,11 +909,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
       }
       await syncSessionRow();
       updateRoomAccessUI();
-      if (!silent) {
-        alert(pin ? `✅ 已設定本場次學生進場密碼：${pin}` : '✅ 已取消學生進場密碼（恢復公開加入）');
-      }
+      if (!silent) alert(pin ? `✅ 已設定本場次進場 PIN：${pin}` : '✅ 已取消進場密碼');
     }
-
     async function toggleRoomLock() {
       roomAccess.locked = !roomAccess.locked;
       await syncSessionRow();
@@ -883,10 +920,10 @@ D. 備課、批改與回饋占走所有時間</textarea>
     function updateBadges() {
       const aiB = document.getElementById('aiStatusBadge');
       aiB.className = cfg.geminiKey ? 'badge badge-green' : 'badge badge-amber';
-      aiB.textContent = cfg.geminiKey ? '✨ Gemini AI 已連線' : '離線示範 AI';
+      aiB.textContent = cfg.geminiKey ? '✨ Gemini 就緒' : '離線示範 AI';
       const sbB = document.getElementById('sbStatusBadge');
       sbB.className = (sb && sessionSynced) ? 'badge badge-green' : 'badge badge-amber';
-      sbB.textContent = (sb && sessionSynced) ? '☁️ Supabase 即時同步中' : '本機體驗模式（設定 Supabase 跨網同步）';
+      sbB.textContent = (sb && sessionSynced) ? '☁️ Supabase 同步中' : '本機體驗模式';
     }
 
     function resolveStudentBaseUrl() {
@@ -897,9 +934,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
         return base;
       }
       let path = location.pathname;
-      if (!path.endsWith('/') && !path.endsWith('.html')) {
-        path += '/';
-      }
+      if (!path.endsWith('/') && !path.endsWith('.html')) path += '/';
       const dir = path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1);
       return `${location.origin}${dir}student.html`;
     }
@@ -920,44 +955,43 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const url = getStudentJoinUrl();
       const box = document.getElementById('qrcodeBox');
       box.innerHTML = '';
+      document.getElementById('roomCodeBadge').textContent = roomCode;
+      document.getElementById('roomBigCode').textContent = roomCode;
+
       if (!sb || !sessionSynced) {
         const hasCreds = Boolean(cfg.sbProject && cfg.sbKey);
         document.getElementById('joinUrlText').textContent = hasCreds
-          ? `⚠️ 雲端場次尚未同步成功（${lastSbError || '連線中'}）`
-          : '請先點右上角「⚙️ 系統設定」連線 Supabase，即可產生學生掃碼 QR Code';
+          ? `⚠️ 雲端場次尚未同步（${lastSbError || '連線中'}）`
+          : '請先點右上角「⚙️ 設定」連線 Supabase，即可產生跨網 QR Code';
         box.innerHTML = hasCreds
-          ? `<div style="padding:16px 10px;max-width:190px;font-size:12.5px;color:#b91c1c;">
-               <div style="font-size:26px;margin-bottom:6px;">⚠️</div>
-               <div style="margin-bottom:8px;">雲端場次尚未建立成功，請確認已執行建表 SQL 後點擊重試：</div>
-               <button class="btn btn-sm btn-primary" onclick="connectSupabaseAndInitSession(false)">🔄 重新連線同步</button>
+          ? `<div style="padding:18px 10px;max-width:200px;font-size:12.5px;color:#b91c1c;">
+               <div style="font-size:28px;margin-bottom:6px;">⚠️</div>
+               <div style="margin-bottom:8px;">雲端尚未建立成功，確認 SQL 後請重試：</div>
+               <button class="btn btn-sm btn-primary" onclick="connectSupabaseAndInitSession(false)">🔄 重新連線</button>
              </div>`
-          : `<div style="padding:16px 10px;max-width:190px;font-size:12.5px;color:var(--text-muted);">
-               <div style="font-size:28px;margin-bottom:6px;">⚙️</div>
-               <div>完成「系統設定」連線後<br/>自動顯示跨網 QR Code</div>
+          : `<div style="padding:22px 12px;max-width:200px;font-size:13px;color:var(--text-muted);">
+               <div style="font-size:32px;margin-bottom:6px;">⚙️</div>
+               <div>完成右上角「設定」連線<br/>即自動顯示投影 QR Code</div>
              </div>`;
         return;
       }
-      document.getElementById('joinUrlText').innerHTML = `✅ 雲端場次已就緒：<strong>${C.esc(roomCode)}</strong>（手機掃碼跨網路直連）`;
+      document.getElementById('joinUrlText').innerHTML = `✅ 雲端場次已就緒，全班手機掃碼即可跨網路加入！`;
       if (typeof QRCode !== 'undefined') {
         new QRCode(box, {
-          text: url,
-          width: 172,
-          height: 172,
-          colorDark: '#0f172a',
-          colorLight: '#ffffff',
+          text: url, width: 186, height: 186,
+          colorDark: '#1e293b', colorLight: '#ffffff',
           correctLevel: QRCode.CorrectLevel.L,
         });
       }
     }
 
+    // ---- Supabase Realtime Connection ----
     async function connectSupabaseAndInitSession(silentError = false) {
       if (realtimeChannel && sb) {
         await sb.removeChannel(realtimeChannel);
         realtimeChannel = null;
       }
-      sb = null;
-      sessionSynced = false;
-      lastSbError = '';
+      sb = null; sessionSynced = false; lastSbError = '';
       const norm = C.normalizeSupabaseProject(cfg.sbProject);
       if (norm.url && cfg.sbKey && window.supabase) {
         try {
@@ -972,8 +1006,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
           });
           if (error) throw error;
           sessionSynced = true;
-
-          // Load existing session data on page refresh so room state is preserved
           await Promise.all([fetchStudents(), fetchExistingActivities(), fetchResponses(), fetchExitResponses()]);
 
           realtimeChannel = sb.channel('teacher_' + roomCode)
@@ -992,16 +1024,13 @@ D. 備課、批改與回饋占走所有時間</textarea>
             .on('postgres_changes', { event: '*', schema: 'public', table: 'ia_exit_responses', filter: `room_code=eq.${roomCode}` }, () => fetchExitResponses())
             .subscribe();
         } catch (e) {
-          sb = null;
-          sessionSynced = false;
-          lastSbError = e.message || String(e);
-          if (!silentError) {
-            alert('Supabase 連線失敗，請確認已於 Supabase SQL Editor 執行 supabase_setup.sql，且 Project ID 與 Publishable Key 正確。\n錯誤：' + lastSbError);
-          }
+          sb = null; sessionSynced = false; lastSbError = e.message || String(e);
+          if (!silentError) alert('Supabase 連線失敗，請確認已於 Supabase SQL Editor 執行 supabase_setup.sql。\n錯誤：' + lastSbError);
         }
       }
       updateBadges();
       renderQRCode();
+      updateWrapupStats();
     }
 
     async function fetchExistingActivities() {
@@ -1014,43 +1043,31 @@ D. 備課、批改與回饋占走所有時間</textarea>
         renderStage();
       }
     }
-
     async function syncSessionRow(patch = {}) {
-      if ((!sb || !sessionSynced) && cfg.sbProject && cfg.sbKey) {
-        await connectSupabaseAndInitSession(true);
-      }
+      if ((!sb || !sessionSynced) && cfg.sbProject && cfg.sbKey) await connectSupabaseAndInitSession(true);
       if (!sb) return;
       const mergedTimer = { ...(patch.timer || timerState), _access: roomAccess };
       const { error } = await sb.from('ia_sessions').upsert({
-        room_code: roomCode,
-        title: cfg.courseTitle,
-        active_activity_id: activeActivityId,
-        groups,
-        danmaku_enabled: danmakuEnabled,
-        exit_ticket: exitTicket,
-        ...patch,
-        timer: mergedTimer,
+        room_code: roomCode, title: cfg.courseTitle, active_activity_id: activeActivityId,
+        groups, danmaku_enabled: danmakuEnabled, exit_ticket: exitTicket,
+        ...patch, timer: mergedTimer,
       });
-      if (!error) {
-        sessionSynced = true;
-        updateBadges();
-      }
+      if (!error) { sessionSynced = true; updateBadges(); }
     }
-
     async function fetchStudents() {
       if (!sb) return;
       const { data } = await sb.from('ia_students').select('*').eq('room_code', roomCode);
-      if (data) { students = data; renderRoster(); }
+      if (data) { students = data; renderRoster(); updateWrapupStats(); }
     }
     async function fetchResponses() {
       if (!sb) return;
       const { data } = await sb.from('ia_responses').select('*').eq('room_code', roomCode);
-      if (data) { responses = data; renderHistory(); renderStage(); }
+      if (data) { responses = data; renderHistory(); renderStage(); updateWrapupStats(); }
     }
     async function fetchExitResponses() {
       if (!sb) return;
       const { data } = await sb.from('ia_exit_responses').select('*').eq('room_code', roomCode);
-      if (data) { exitResponses = data; if (exitTicket) renderExitTicketStage(); }
+      if (data) { exitResponses = data; renderExitTicketPanel(); }
     }
 
     async function maybeAutoGradePhoto(resp) {
@@ -1059,7 +1076,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       if (!act || act.type !== 'photo') return;
       gradingInFlight.add(resp.id);
       try {
-        let fb = `已收到 ${resp.student_name} 的作業照片！版面清楚、作答用心。（設定 Gemini Key 後將自動深度批改）`;
+        let fb = `已收到 ${resp.student_name} 的作業照片！作答用心。（設定 Gemini Key 後將自動批改）`;
         if (cfg.geminiKey) {
           const prompt = `你是溫暖專業的台灣老師，請針對學生「${resp.student_name}」拍照上傳的課堂作業給予具體即時回饋（繁體中文、80-120字），包含亮點肯定與改進建議。題目：${act.title} ${act.prompt || ''}`;
           fb = (await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, resp.image_data)) || fb;
@@ -1081,36 +1098,18 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const newPwd = document.getElementById('cfgTeacherPwd').value.trim();
       if (newPwd) {
         cfg.teacherPwdHash = await C.sha256Hex(newPwd);
-        sessionStorage.setItem('ia_teacher_unlocked', cfg.teacherPwdHash);
+        safeSessionSet('ia_teacher_unlocked', cfg.teacherPwdHash);
         document.getElementById('cfgTeacherPwd').value = '';
       }
-      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (_) {}
       document.getElementById('courseTitleDisplay').textContent = cfg.courseTitle;
       updatePasswordUI();
       closeModal('settingsModal');
-      await connectSupabaseAndInitSession();
-    }
-
-    function renderWelcomeHome() {
-      document.getElementById('stageBody').innerHTML = `
-        <div style="text-align:center;padding:56px 20px;max-width:680px;margin:0 auto;">
-          <div style="font-size:52px;margin-bottom:12px;">🎯</div>
-          <h2 style="font-size:26px;margin-bottom:10px;">InterAct AI 高互動課堂（GitHub Pages 雲端版）</h2>
-          <p style="color:var(--text-muted);margin-bottom:20px;">
-            全新場次已準備就緒！請學生掃描右側 <strong>QR Code</strong> 加入場次，或直接點擊下方按鈕開始上課與互動。
-          </p>
-          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-            <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 上課</button>
-            <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 簡報提示詞產生器 (NotebookLM / Gemini)</button>
-            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 教材出題</button>
-            <button class="btn" onclick="openModal('textPollModal')">📝 立即文字派題</button>
-            <button class="btn" onclick="openCameraModal()">📷 全班相機 AI 辨識</button>
-          </div>
-        </div>`;
+      await connectSupabaseAndInitSession(false);
     }
 
     async function startNewSession() {
-      if (!confirm('確定要清空目前畫面與舊紀錄，並開啟全新場次（產生新代碼與新 QR Code）嗎？')) return;
+      if (!confirm('確定要清空本堂課紀錄並開啟全新場次（產生新場次代碼與新 QR Code）嗎？')) return;
       roomCode = C.genRoomCode();
       safeSessionSet(ROOM_STORAGE_KEY, roomCode);
       sessionCreatedAt = Date.now();
@@ -1119,24 +1118,50 @@ D. 備課、批改與回饋占走所有時間</textarea>
       document.getElementById('roomPinInput').value = '';
       students = []; groups = []; activities = []; activeActivityId = null;
       responses = []; danmakuList = []; exitTicket = null; exitResponses = []; transcripts = [];
-      document.getElementById('roomCodeBadge').textContent = roomCode;
       closeModal('settingsModal');
-      switchStageMode('interact');
-      renderWelcomeHome();
+      goStage(1);
+      renderEmptyInteractionBoard();
+      renderExitTicketPanel();
       updateRoomAccessUI();
-      await connectSupabaseAndInitSession();
-      renderRoster(); renderHistory(); renderDanmakuList();
+      await connectSupabaseAndInitSession(true);
+      renderRoster(); renderHistory(); renderDanmakuList(); updateWrapupStats();
     }
 
-    // ---- Rendering ----
+    function renderEmptyInteractionBoard() {
+      document.getElementById('stageBody').innerHTML = `
+        <div style="text-align:center;padding:58px 20px;max-width:560px;margin:0 auto;">
+          <div style="font-size:52px;margin-bottom:10px;">🚀</div>
+          <h2 style="font-size:24px;margin-bottom:8px;">準備發起第一個課堂互動！</h2>
+          <p style="color:var(--text-muted);font-size:14.5px;">點擊下方「教學快捷 Dock」發起 <strong>📚 AI 出題</strong>、<strong>📝 派題畫板</strong>、<strong>☁️ 文字雲</strong> 或 <strong>📷 相機辨識</strong>，作答結果將即時顯示於此！</p>
+        </div>`;
+    }
+
+    // ---- Render Roster, Student Bubble Wall, History & Danmaku ----
     function renderRoster() {
       const online = students.filter((s) => s.online !== false).length;
       document.getElementById('onlineCount').textContent = online;
       document.getElementById('totalCount').textContent = students.length;
 
+      // Stage 1 Lively Student Bubble Wall
+      const wall = document.getElementById('studentWall');
+      if (!students.length) {
+        wall.innerHTML = '<div style="color:var(--text-muted);font-size:14px;padding:24px 6px;">⏳ 等待學生掃描左側 QR Code 加入教室...（或點右上角「🧪 體驗測試 → 新增模擬學生」）</div>';
+      } else {
+        wall.innerHTML = students.map((s, i) => {
+          const grp = groups.find((g) => g.id === s.group_id);
+          return `<div class="st-chip">
+            <span class="st-avatar" style="background:${AVATAR_PALETTE[i % AVATAR_PALETTE.length]}">${C.esc((s.name || '?')[0])}</span>
+            <span>${C.esc(s.name)}</span>
+            ${grp ? `<span style="font-size:11.5px;background:#f3e8ff;color:#6d28d9;padding:2px 8px;border-radius:99px;">${C.esc(grp.name)}</span>` : ''}
+            <span style="font-size:11.5px;color:#ea580c;font-weight:900;">⭐${s.points || 0}</span>
+          </div>`;
+        }).join('');
+      }
+
+      // Modal Group & Roster Table
       document.getElementById('groupsListBox').innerHTML = groups.map((g) => {
         const cnt = students.filter((s) => s.group_id === g.id).length;
-        return `<div style="display:flex;justify-content:space-between;align-items:center;background:#fff;padding:7px 10px;border-radius:8px;border-left:4px solid ${g.color};">
+        return `<div style="display:flex;justify-content:space-between;align-items:center;background:#fff;padding:7px 10px;border-radius:10px;border-left:4px solid ${g.color};">
           <span><strong>${C.esc(g.name)}</strong> (${cnt}人)</span>
           <button class="btn btn-sm" onclick="addPoints(null, '${g.id}', 1)">+1分</button>
         </div>`;
@@ -1157,28 +1182,29 @@ D. 備課、批改與回饋占走所有時間</textarea>
     }
 
     function renderHistory() {
-      document.getElementById('historyCount').textContent = `${activities.length} 題`;
+      document.getElementById('historyCount').textContent = activities.length;
       const list = document.getElementById('historyList');
       if (!activities.length) {
-        list.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);text-align:center;padding:8px;">尚無題目紀錄</div>';
+        list.innerHTML = '<span style="font-size:12.5px;color:var(--text-muted);">尚未發布題目</span>';
         return;
       }
-      list.innerHTML = activities.slice().reverse().map((a) => {
+      list.innerHTML = activities.map((a, idx) => {
         const cnt = responses.filter((r) => r.activity_id === a.id).length;
         const active = a.id === activeActivityId;
-        return `<button class="btn btn-sm" style="justify-content:space-between;width:100%;${active ? 'background:var(--primary-soft);border-color:var(--primary);color:var(--primary);' : ''}" onclick="selectActivity('${a.id}')">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;">${C.esc(a.title)}</span>
-          <span class="badge badge-indigo">${cnt}</span>
+        return `<button class="btn btn-sm" style="${active ? 'background:var(--s3);color:#fff;border-color:var(--s3);' : ''}" onclick="selectActivity('${a.id}')">
+          <span>Q${idx + 1}. ${C.esc(a.title.slice(0, 14))}${a.title.length > 14 ? '…' : ''}</span>
+          <span class="badge ${active ? '' : 'badge-indigo'}" style="${active ? 'background:rgba(255,255,255,.25);color:#fff;' : ''}">${cnt}</span>
         </button>`;
       }).join('');
     }
 
     function renderDanmakuList() {
+      document.getElementById('danmakuCountBadge').textContent = danmakuList.length;
       const box = document.getElementById('danmakuList');
-      const items = danmakuList.slice(-15).reverse();
-      box.innerHTML = items.map((d) => `<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;">
+      const items = danmakuList.slice(-20).reverse();
+      box.innerHTML = items.map((d) => `<div style="background:#fff;border:1px solid #e2e8f0;padding:8px 10px;border-radius:10px;">
         <strong style="color:var(--primary);">${C.esc(d.student_name)}：</strong>${C.esc(d.text)}
-      </div>`).join('') || '<div style="color:var(--text-muted);text-align:center;">尚無學生提問</div>';
+      </div>`).join('') || '<div style="color:var(--text-muted);">尚無學生提問</div>';
     }
 
     function spawnDanmakuBubble(d) {
@@ -1191,6 +1217,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       setTimeout(() => el.remove(), 11500);
     }
 
+    // ---- Stage 3 Interactive Board Rendering ----
     function renderStage() {
       const act = activities.find((a) => a.id === activeActivityId);
       if (!act) return;
@@ -1198,23 +1225,23 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const totalSt = Math.max(1, students.length || 1);
       const rate = Math.round((resps.length / totalSt) * 100);
       const labels = { choice: '選擇題 / 投票', open: '開放討論簡答', quiz: 'AI 多題測驗', wordcloud: '即時文字雲', draw: '圖片標註畫板', photo: '作業拍照上傳' };
+      const barColors = ['#f97316', '#0ea5e9', '#7c3aed', '#10b981', '#ec4899', '#eab308'];
 
       let html = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
           <div>
             <span class="badge badge-indigo">${labels[act.type] || act.type}</span>
             <span class="badge ${act.status === 'open' ? 'badge-green' : 'badge-red'}" style="margin-left:6px;">${act.status === 'open' ? '作答進行中' : '已結束作答'}</span>
-            <h2 style="font-size:24px;margin-top:6px;">${C.esc(act.title)}</h2>
-            ${act.prompt ? `<p style="color:var(--text-muted);margin-top:4px;">${C.esc(act.prompt)}</p>` : ''}
+            <span class="badge badge-amber" style="margin-left:6px;">已完成 ${resps.length} 人 (${rate}%)</span>
+            <h2 style="font-size:24px;margin-top:8px;">${C.esc(act.title)}</h2>
+            ${act.prompt ? `<p style="color:var(--text-muted);margin-top:4px;white-space:pre-line;">${C.esc(act.prompt)}</p>` : ''}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <span class="badge badge-amber" style="font-size:13px;padding:6px 12px;">作答 ${resps.length} 人 (${rate}%)</span>
             ${act.type === 'choice' && act.correct_index !== null && act.correct_index !== undefined ? `<button class="btn btn-sm" onclick="revealAnswer=!revealAnswer;renderStage()">${revealAnswer ? '🙈 隱藏正解' : '✅ 公布正解'}</button>` : ''}
             <button class="btn btn-accent btn-sm" onclick="analyzeCurrentActivity()">✨ AI 即時分析</button>
             <button class="btn btn-sm" onclick="toggleActivityStatus('${act.id}')">${act.status === 'open' ? '⏹ 結束作答' : '▶ 重新開放'}</button>
           </div>
-        </div>
-      `;
+        </div>`;
 
       if (act.type === 'choice') {
         const opts = act.options || [];
@@ -1225,7 +1252,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
           const isCorr = revealAnswer && act.correct_index === i;
           return `<div class="bar-row">
             <div class="bar-header"><span>${isCorr ? '✅ ' : ''}${C.esc(o)}</span><span>${cnt} 票 (${pct}%)</span></div>
-            <div class="bar-track"><div class="bar-fill ${isCorr ? 'correct' : ''}" style="width:${Math.max(pct, cnt ? 6 : 0)}%">${pct > 8 ? pct + '%' : ''}</div></div>
+            <div class="bar-track"><div class="bar-fill ${isCorr ? 'correct' : ''}" style="width:${Math.max(pct, cnt ? 6 : 0)}%;${isCorr ? '' : `background:${barColors[i % barColors.length]};`}">${pct > 6 ? pct + '%' : ''}</div></div>
           </div>`;
         }).join('');
       } else if (act.type === 'wordcloud') {
@@ -1253,7 +1280,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
           </div>`).join('') : '<div style="color:var(--text-muted);">等待學生拍照上傳作業...</div>') + `</div>`;
       } else if (act.type === 'quiz') {
         const qs = act.questions || [];
-        html += `<div style="display:grid;grid-template-columns:1.2fr 1fr;gap:16px;">
+        html += `<div style="display:grid;grid-template-columns:1.25fr 1fr;gap:16px;">
           <div>${qs.map((q, qi) => {
             const corr = resps.filter((r) => Array.isArray(r.answer) && r.answer[qi] === q.correct_index).length;
             const pct = resps.length ? Math.round((corr / resps.length) * 100) : 0;
@@ -1274,39 +1301,43 @@ D. 備課、批改與回饋占走所有時間</textarea>
         const a = act.ai_analysis;
         html += `<div class="ai-box">
           <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-            <strong>🤖 AI 即時分析：${C.esc(a.headline || '')}</strong>
-            <span class="badge badge-indigo">${a.source === 'gemini' ? 'Gemini AI' : '本地分析'}</span>
+            <strong style="color:#4c1d95;">🤖 AI 即時分析：${C.esc(a.headline || '')}</strong>
+            <span class="badge badge-indigo">${a.source === 'gemini' ? '✨ Gemini AI' : '本地分析'}</span>
           </div>
           <p style="font-size:14px;margin-bottom:8px;">${C.esc(a.summary || '')}</p>
           ${(a.themes || []).length ? `<ul style="margin:0 0 8px 18px;font-size:13px;">${a.themes.map((t) => `<li>${C.esc(t)}</li>`).join('')}</ul>` : ''}
-          ${a.teaching_tip ? `<div style="font-size:13px;color:#4338ca;font-weight:600;">💡 教學引導建議：${C.esc(a.teaching_tip)}</div>` : ''}
+          ${a.teaching_tip ? `<div style="font-size:13.5px;color:#6d28d9;font-weight:800;">💡 教學引導建議：${C.esc(a.teaching_tip)}</div>` : ''}
         </div>`;
       }
-
       document.getElementById('stageBody').innerHTML = html;
     }
 
-    function renderExitTicketStage() {
-      if (!exitTicket) return;
+    function renderExitTicketPanel() {
       const avg = exitResponses.length ? (exitResponses.reduce((s, r) => s + (r.rating || 5), 0) / exitResponses.length).toFixed(1) : '0.0';
-      const dist = [1, 2, 3, 4, 5].map((st) => exitResponses.filter((r) => r.rating === st).length);
-      document.getElementById('stageBody').innerHTML = `
-        <span class="badge badge-indigo">課後回饋單</span>
-        <h2 style="font-size:24px;margin:6px 0 4px;">✨ ${C.esc(exitTicket.title)}</h2>
-        <p style="color:var(--text-muted);margin-bottom:16px;">${C.esc(exitTicket.reflection_prompt)}</p>
-        <div style="display:grid;grid-template-columns:220px 1fr;gap:16px;margin-bottom:18px;">
-          <div style="background:#fefce8;border:1px solid #fde047;border-radius:14px;padding:20px;text-align:center;">
-            <div style="font-size:44px;font-weight:900;color:#ca8a04;">⭐ ${avg}</div>
-            <div style="font-size:13px;color:#854d0e;">平均星等（共 ${exitResponses.length} 份）</div>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:center;">
-            ${[1,2,3,4,5].map((st,i)=>`<div class="kpi-card"><div class="kpi-val">${dist[i]}</div><div class="kpi-lbl">${st} 顆星</div></div>`).join('')}
-          </div>
-        </div>
-        <div class="response-grid">${exitResponses.slice().reverse().map((r) => `<div class="response-card">
-          <div class="author">${C.esc(r.student_name)} ｜ ${'⭐'.repeat(r.rating)}</div>
-          <div style="font-size:14px;">${C.esc(r.reflection || '（未填寫文字）')}</div>
-        </div>`).join('') || '<div style="color:var(--text-muted);">等待學生提交 Exit Ticket...</div>'}</div>`;
+      document.getElementById('etAvgStar').textContent = avg;
+      document.getElementById('etRespCount').textContent = exitResponses.length;
+      const pEl = document.getElementById('etPromptDisplay');
+      if (exitTicket) {
+        pEl.style.display = 'block';
+        pEl.textContent = `📌 本堂反思題：${exitTicket.reflection_prompt}`;
+      } else {
+        pEl.style.display = 'none';
+      }
+      const box = document.getElementById('etReflectionsBox');
+      if (exitResponses.length) {
+        box.innerHTML = exitResponses.slice().reverse().map((r) => `
+          <div style="background:#fff;border:1px solid #fef08a;padding:10px 12px;border-radius:12px;font-size:13.5px;">
+            <strong>${C.esc(r.student_name)}</strong> ${'⭐'.repeat(r.rating)}：${C.esc(r.reflection || '（未填寫文字）')}
+          </div>`).join('');
+      } else {
+        box.innerHTML = `<div style="font-size:13px;color:var(--text-muted);">${exitTicket ? '⏳ 已發送至全班手機，等待學生送出回饋...' : '尚未發送 Exit Ticket，點上方按鈕即可推播給全班學生。'}</div>`;
+      }
+    }
+
+    function updateWrapupStats() {
+      document.getElementById('wrapStudents').textContent = students.length;
+      document.getElementById('wrapActivities').textContent = activities.length;
+      document.getElementById('wrapResponses').textContent = responses.length;
     }
 
     // ---- Activity Creation & Controls ----
@@ -1321,7 +1352,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
       r.onload = (e) => { const img = document.getElementById(previewId); img.src = e.target.result; img.style.display = 'block'; };
       r.readAsDataURL(f);
     }
-
     async function pushActivity(actObj) {
       const act = { id: C.genId('act_'), room_code: roomCode, status: 'open', ai_analysis: null, ...actObj };
       activities.push(act);
@@ -1333,8 +1363,9 @@ D. 備課、批改與回饋占走所有時間</textarea>
       }
       renderHistory();
       renderStage();
+      updateWrapupStats();
+      goStage(3);
     }
-
     async function submitCreatePoll() {
       const type = document.getElementById('pollType').value;
       const title = document.getElementById('pollTitle').value.trim() || '課堂即時互動題';
@@ -1346,21 +1377,19 @@ D. 備課、批改與回饋占走所有時間</textarea>
       await pushActivity({ type, title, prompt, options, correct_index: corrVal === '' ? null : parseInt(corrVal, 10), image_data, questions: [] });
       closeModal('textPollModal');
     }
-
     async function launchWordCloudPrompt() {
       const title = prompt('請輸入即時文字雲提問主題：', '用一個關鍵詞形容你對今天主題的第一印象？');
       if (!title) return;
       await pushActivity({ type: 'wordcloud', title, prompt: '請輸入 1~4 個字關鍵詞送出！', options: [], questions: [] });
     }
-
     async function selectActivity(id) {
       activeActivityId = id;
       revealAnswer = false;
       await syncSessionRow({ active_activity_id: id });
       renderHistory();
       renderStage();
+      goStage(3);
     }
-
     async function toggleActivityStatus(id) {
       const act = activities.find((a) => a.id === id);
       if (!act) return;
@@ -1369,118 +1398,80 @@ D. 備課、批改與回饋占走所有時間</textarea>
       renderStage();
     }
 
-    // ---- Gemini AI Features: PDF / PPTX / Image / Text Quiz Generator ----
+    // ---- PDF / PPTX / Image AI Quiz Generator ----
     function handleAiDocDrop(ev) {
       ev.preventDefault();
       const dz = document.getElementById('aiDropZone');
-      dz.style.borderColor = 'var(--border)';
-      dz.style.background = 'var(--surface-2)';
+      dz.style.borderColor = 'var(--border-cool)'; dz.style.background = '#f8fafc';
       const file = ev.dataTransfer?.files?.[0];
       if (file) loadAiTeachingDoc(file);
     }
-
-    // Support Ctrl+V pasting screenshot when AI Quiz modal is open
     document.addEventListener('paste', (ev) => {
       if (!document.getElementById('aiQuizModal').classList.contains('open')) return;
-      const items = ev.clipboardData?.items || [];
-      for (const item of items) {
+      for (const item of (ev.clipboardData?.items || [])) {
         if (item.type && item.type.startsWith('image/')) {
           const blob = item.getAsFile();
-          if (blob) {
-            const f = new File([blob], '剪貼簿截圖.png', { type: blob.type });
-            loadAiTeachingDoc(f);
-            break;
-          }
+          if (blob) { loadAiTeachingDoc(new File([blob], '剪貼簿截圖.png', { type: blob.type })); break; }
         }
       }
     });
-
     async function loadAiTeachingDoc(file) {
       const box = document.getElementById('aiDocStatusBox');
       const summary = document.getElementById('aiDocSummaryText');
       box.style.display = 'block';
       summary.textContent = `⏳ 正在解析「${file.name}」...`;
       try {
-        currentAiDoc = await C.extractTeachingDocument(file, (msg) => {
-          summary.textContent = `⏳ ${msg}`;
-        });
+        currentAiDoc = await C.extractTeachingDocument(file, (msg) => { summary.textContent = `⏳ ${msg}`; });
         const totalChars = currentAiDoc.pages.reduce((acc, p) => acc + (p.text || '').length, 0);
         const totalImgs = currentAiDoc.pages.reduce((acc, p) => acc + (p.images || []).length, 0);
-        const iconMap = { pdf: '📕', pptx: '📊', docx: '📘', image: '🖼️', text: '📄' };
-        const ico = iconMap[currentAiDoc.kind] || '📄';
-
-        let extraInfo = `共 ${currentAiDoc.totalPages} ${currentAiDoc.unitLabel}`;
-        if (totalChars > 0) extraInfo += ` ｜ 擷取 ${totalChars.toLocaleString()} 字`;
-        else if (currentAiDoc.kind === 'pdf') extraInfo += ` ｜ 掃描/圖文 PDF（將啟用 AI 視覺辨識）`;
-        if (totalImgs > 0 && currentAiDoc.kind !== 'image') extraInfo += ` ｜ 含 ${totalImgs} 張內嵌圖表`;
-
-        summary.textContent = `${ico} ${currentAiDoc.fileName}（${extraInfo}）`;
-
-        const rangeWrap = document.getElementById('aiPageRangeWrap');
-        rangeWrap.style.display = currentAiDoc.totalPages > 1 ? 'flex' : 'none';
+        const ico = { pdf: '📕', pptx: '📊', docx: '📘', image: '🖼️', text: '📄' }[currentAiDoc.kind] || '📄';
+        let info = `共 ${currentAiDoc.totalPages} ${currentAiDoc.unitLabel}`;
+        if (totalChars > 0) info += ` ｜ 擷取 ${totalChars.toLocaleString()} 字`;
+        else if (currentAiDoc.kind === 'pdf') info += ` ｜ 掃描 PDF（啟用 AI 視覺）`;
+        if (totalImgs > 0 && currentAiDoc.kind !== 'image') info += ` ｜ 含 ${totalImgs} 張內嵌圖表`;
+        summary.textContent = `${ico} ${currentAiDoc.fileName}（${info}）`;
+        document.getElementById('aiPageRangeWrap').style.display = currentAiDoc.totalPages > 1 ? 'flex' : 'none';
         document.getElementById('aiPageRangeInput').value = '';
-
         const imgPrev = document.getElementById('aiImagePreview');
         if (currentAiDoc.kind === 'image' && currentAiDoc.pages[0]?.images?.[0]) {
-          imgPrev.src = currentAiDoc.pages[0].images[0];
-          imgPrev.style.display = 'block';
-        } else {
-          imgPrev.style.display = 'none';
-        }
-
+          imgPrev.src = currentAiDoc.pages[0].images[0]; imgPrev.style.display = 'block';
+        } else { imgPrev.style.display = 'none'; }
         updateAiDocPreviewText();
       } catch (e) {
-        currentAiDoc = null;
-        box.style.display = 'none';
+        currentAiDoc = null; box.style.display = 'none';
         alert('檔案解析失敗：' + (e.message || e));
       }
     }
-
     function updateAiDocPreviewText() {
       if (!currentAiDoc) return;
-      const rangeStr = document.getElementById('aiPageRangeInput').value;
-      const nums = C.parsePageRange(rangeStr, currentAiDoc.totalPages);
+      const nums = C.parsePageRange(document.getElementById('aiPageRangeInput').value, currentAiDoc.totalPages);
       const selSet = new Set(nums);
       const selPages = currentAiDoc.pages.filter((p) => selSet.has(p.pageNum));
-      const previewStr = selPages
-        .map((p) => (currentAiDoc.totalPages > 1 ? `【第 ${p.pageNum} 頁/張】\n${p.text || '（本頁無純文字，將以視覺圖表分析）'}` : p.text))
-        .join('\n\n')
-        .trim();
-
+      const previewStr = selPages.map((p) => (currentAiDoc.totalPages > 1 ? `【第 ${p.pageNum} 頁/張】\n${p.text || '（將以視覺圖表分析）'}` : p.text)).join('\n\n').trim();
       document.getElementById('aiRangeHint').textContent = `已選取 ${selPages.length} / ${currentAiDoc.totalPages} ${currentAiDoc.unitLabel}`;
       const det = document.getElementById('aiExtractedDetails');
       if (previewStr && currentAiDoc.kind !== 'image') {
         det.style.display = 'block';
-        document.getElementById('aiExtractedPreview').textContent = previewStr.slice(0, 4000) + (previewStr.length > 4000 ? '\n...(預覽截斷，AI 將分析完整選取範圍)...' : '');
-      } else {
-        det.style.display = 'none';
-      }
+        document.getElementById('aiExtractedPreview').textContent = previewStr.slice(0, 4000);
+      } else { det.style.display = 'none'; }
     }
-
     function clearAiTeachingDoc() {
       currentAiDoc = null;
       document.getElementById('aiDocInput').value = '';
       document.getElementById('aiDocStatusBox').style.display = 'none';
       document.getElementById('aiImagePreview').style.display = 'none';
     }
-
     async function runAIGenerateQuiz() {
       const btn = document.getElementById('aiGenBtn');
       const noteText = document.getElementById('aiMaterialText').value.trim();
-      if (!currentAiDoc && !noteText) {
-        return alert('請先上傳 PDF / PPTX / 圖片檔案，或在文字框貼上教材內容！');
-      }
-
-      btn.disabled = true;
-      btn.textContent = '🤖 AI 正在深度閱讀教材並設計題目中...';
+      if (!currentAiDoc && !noteText) return alert('請先上傳 PDF / PPTX / 圖片，或貼上教材文字！');
+      btn.disabled = true; btn.textContent = '🤖 AI 正在深度分析教材並命題中...';
       try {
         const rangeStr = document.getElementById('aiPageRangeInput')?.value || '';
         const docPayload = await C.buildMaterialPayloadForAI(currentAiDoc, rangeStr);
         const n = parseInt(document.getElementById('aiNumQ').value, 10) || 3;
         const qtype = document.getElementById('aiQType').value;
         const difficulty = document.getElementById('aiDifficulty').value;
-
-        // Truncate text safely around 28,000 chars so huge 100-page PDFs still fit cleanly
         const docText = (docPayload.combinedText || '').slice(0, 28000);
         const fullMaterial = [
           currentAiDoc ? `檔案名稱：${currentAiDoc.fileName}（選取 ${docPayload.selectedCount} ${currentAiDoc.unitLabel}）` : '',
@@ -1489,97 +1480,53 @@ D. 備課、批改與回饋占走所有時間</textarea>
         ].filter(Boolean).join('\n\n');
 
         if (cfg.geminiKey) {
-          let typeInstruction = '單選題（每題 4 個選項 A/B/C/D，correct_index 為 0~3 的整數）';
-          if (qtype === 'tf') {
-            typeInstruction = '是非題（每題 options 固定為 ["⭕ 是（正確）", "❌ 否（錯誤）"]，correct_index 為 0 或 1）';
-          } else if (qtype === 'open') {
-            typeInstruction = '高層次開放思考簡答題（options 設為空陣列 []，correct_index 設為 null，explanation 填寫參考答題要點與引導方向）';
-          }
-
+          let typeInstruction = '單選題（每題 4 個選項 A/B/C/D，correct_index 為 0~3）';
+          if (qtype === 'tf') typeInstruction = '是非題（options 固定為 ["⭕ 是（正確）", "❌ 否（錯誤）"]，correct_index 為 0 或 1）';
+          else if (qtype === 'open') typeInstruction = '高層次開放思考簡答題（options 為 []，correct_index 為 null）';
           const prompt = [
-            `你是台灣資深互動教學與命題專家。請仔細閱讀並分析提供的教材（包含文字、投影片結構與附帶的 PDF/圖表影像），設計 ${n} 題高品質課堂互動題目（繁體中文、台灣用語）。`,
-            `題型要求：${typeInstruction}。`,
-            `認知層次 / 難度：${difficulty}。`,
-            `命題原則：緊扣上傳教材中的具體知識點、數據、圖表或核心觀念出題，誘答選項需反映學生常見迷思，解析需清楚說明依據（若來自特定頁碼或投影片可於解析中註明）。`,
-            `請嚴格回傳純 JSON，格式如下：`,
-            `{"title":"教材單元測驗標題","questions":[{"prompt":"題目內容","options":["A. ...","B. ...","C. ...","D. ..."],"correct_index":0,"explanation":"詳解與參考依據"}]}`,
+            `你是台灣資深互動教學命題專家，請根據提供教材設計 ${n} 題課堂互動題目（繁體中文、台灣用語）。`,
+            `題型：${typeInstruction}。認知層次：${difficulty}。`,
+            `嚴格回傳純 JSON：{"title":"單元測驗標題","questions":[{"prompt":"題目","options":["A. ...","B. ...","C. ...","D. ..."],"correct_index":0,"explanation":"詳解"}]}`,
             `\n=== 教材內容 ===\n${fullMaterial}`,
           ].join('\n');
-
           const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, docPayload.mediaParts, { jsonMode: true });
           generatedQuizData = { ...C.parseJsonFromLlm(raw), qtype, source: 'gemini' };
         } else {
           const topic = (currentAiDoc?.fileName || noteText.slice(0, 20) || '課堂教材').replace(/\.(pdf|pptx|docx|txt|md)$/i, '');
-          const sampleFirstLine = (docText || noteText).split('\n').find((l) => l.trim().length > 6)?.slice(0, 36) || topic;
-          const demoQs = [];
-          for (let i = 0; i < n; i++) {
-            if (qtype === 'open') {
-              demoQs.push({
-                prompt: `【示範簡答 ${i + 1}】根據教材「${topic}」提到的「${sampleFirstLine}」，請用自己的話說明核心重點並舉出一個實際應用例子？`,
-                options: [],
-                correct_index: null,
-                explanation: '（離線示範題：於右上角「⚙️ 系統設定」填入 Gemini API Key 後，即可針對上傳的 PDF / PPTX 內容自動精準命題！）',
-              });
-            } else if (qtype === 'tf') {
-              demoQs.push({
-                prompt: `【示範是非 ${i + 1}】在「${topic}」教材內容中，「${sampleFirstLine}」屬於本單元的核心概念？`,
-                options: ['⭕ 是（正確）', '❌ 否（錯誤）'],
-                correct_index: 0,
-                explanation: '（離線示範題：填入 Gemini API Key 後即可啟用真實 PDF / PPTX 內容深度分析出題！）',
-              });
-            } else {
-              demoQs.push({
-                prompt: `【示範單選 ${i + 1}】根據上傳的教材「${topic}」（${sampleFirstLine}），下列敘述何者最符合核心觀念？`,
-                options: ['A. 能結合教材核心概念並實際遷移應用', 'B. 只需死背標題無須理解脈絡', 'C. 與本單元主題無直接關聯', 'D. 以上皆非'],
-                correct_index: 0,
-                explanation: '（離線示範題：填入 Gemini API Key 後即可針對 PDF / PPTX 每一頁內容精準出題！）',
-              });
-            }
-          }
-          generatedQuizData = { title: `${topic} — AI 隨堂測驗`, qtype, source: 'local_demo', questions: demoQs };
+          generatedQuizData = {
+            title: `${topic} — AI 隨堂測驗`, qtype, source: 'local_demo',
+            questions: Array.from({ length: n }, (_, i) => qtype === 'open'
+              ? { prompt: `【示範簡答 ${i + 1}】請用自己的話說明「${topic}」最重要的核心觀念？`, options: [], correct_index: null, explanation: '設定 Gemini Key 後即啟用真實教材出題。' }
+              : { prompt: `【示範題 ${i + 1}】關於「${topic}」下列何者最符合核心概念？`, options: qtype === 'tf' ? ['⭕ 是（正確）', '❌ 否（錯誤）'] : ['A. 理解原理並能應用於情境', 'B. 僅背誦標題即可', 'C. 與本單元無關', 'D. 以上皆非'], correct_index: 0, explanation: '設定 Gemini Key 後將針對教材每一頁自動命題。' }),
+          };
         }
-
-        document.getElementById('aiGenTitle').textContent = `📋 ${generatedQuizData.title}（${generatedQuizData.source === 'gemini' ? '✨ Gemini 深度分析生成' : '離線示範題組'}）`;
+        document.getElementById('aiGenTitle').textContent = `📋 ${generatedQuizData.title}（${generatedQuizData.source === 'gemini' ? '✨ Gemini 生成' : '離線示範'}）`;
         document.getElementById('aiGenQuestions').innerHTML = (generatedQuizData.questions || []).map((q, i) => `
-          <div style="background:#fff;padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
+          <div style="background:#fff;padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
               <strong>Q${i + 1}. ${C.esc(q.prompt)}</strong>
-              <button class="btn btn-sm" style="white-space:nowrap;flex-shrink:0;" onclick="pushSingleGeneratedQuestion(${i})">📌 單獨派發此題</button>
+              <button class="btn btn-sm" style="white-space:nowrap;flex-shrink:0;" onclick="pushSingleGeneratedQuestion(${i})">📌 單獨派發</button>
             </div>
-            ${(q.options || []).length ? `<div style="margin-top:6px;color:var(--text-muted);font-size:12.5px;line-height:1.6;">${q.options.map((o, oi) => `${oi === q.correct_index ? '✅' : '•'} ${C.esc(o)}`).join('<br>')}</div>` : ''}
+            ${(q.options || []).length ? `<div style="margin-top:6px;color:var(--text-muted);font-size:12.5px;">${q.options.map((o, oi) => `${oi === q.correct_index ? '✅' : '•'} ${C.esc(o)}`).join('<br>')}</div>` : ''}
             ${q.explanation ? `<div style="margin-top:5px;font-size:12px;color:#059669;">💡 解析：${C.esc(q.explanation)}</div>` : ''}
           </div>`).join('');
         document.getElementById('aiQuizPreviewBox').style.display = 'block';
       } catch (e) {
         alert('AI 分析出題失敗：' + (e.message || e));
       } finally {
-        btn.disabled = false;
-        btn.textContent = '✨ 開始分析教材並自動生成題組';
+        btn.disabled = false; btn.textContent = '✨ 開始分析教材並自動生成題組';
       }
     }
-
     async function pushSingleGeneratedQuestion(idx) {
-      if (!generatedQuizData || !generatedQuizData.questions?.[idx]) return;
-      const q = generatedQuizData.questions[idx];
-      if (!q.options || q.options.length === 0) {
-        await pushActivity({ type: 'open', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: [], questions: [] });
-      } else {
-        await pushActivity({ type: 'choice', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: q.options, correct_index: q.correct_index, questions: [] });
-      }
+      const q = generatedQuizData?.questions?.[idx]; if (!q) return;
+      if (!q.options?.length) await pushActivity({ type: 'open', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: [], questions: [] });
+      else await pushActivity({ type: 'choice', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: q.options, correct_index: q.correct_index, questions: [] });
       closeModal('aiQuizModal');
     }
-
     async function pushGeneratedQuiz() {
-      if (!generatedQuizData || !generatedQuizData.questions?.length) return;
-      const qs = generatedQuizData.questions;
-      const isOpenOnly = qs.every((q) => !q.options || q.options.length === 0);
-      if (isOpenOnly) {
-        if (qs.length === 1) {
-          await pushActivity({ type: 'open', title: qs[0].prompt, prompt: generatedQuizData.title, options: [], questions: [] });
-        } else {
-          const combinedPrompt = qs.map((q, i) => `Q${i + 1}. ${q.prompt}`).join('\n');
-          await pushActivity({ type: 'open', title: generatedQuizData.title, prompt: combinedPrompt, options: [], questions: [] });
-        }
+      const qs = generatedQuizData?.questions || []; if (!qs.length) return;
+      if (qs.every((q) => !q.options?.length)) {
+        await pushActivity({ type: 'open', title: generatedQuizData.title, prompt: qs.map((q, i) => `Q${i + 1}. ${q.prompt}`).join('\n'), options: [], questions: [] });
       } else {
         await pushActivity({ type: 'quiz', title: generatedQuizData.title, prompt: '請完成以下 AI 隨堂測驗', options: [], questions: qs });
       }
@@ -1587,22 +1534,20 @@ D. 備課、批改與回饋占走所有時間</textarea>
     }
 
     async function analyzeCurrentActivity() {
-      const act = activities.find((a) => a.id === activeActivityId);
-      if (!act) return;
+      const act = activities.find((a) => a.id === activeActivityId); if (!act) return;
       const resps = responses.filter((r) => r.activity_id === act.id);
       let analysis;
       if (cfg.geminiKey && resps.length) {
         try {
           const prompt = `你是台灣教學分析專家，請分析以下學生作答（繁體中文），嚴格回傳純 JSON：{"headline":"重點標題","summary":"100字趨勢摘要","themes":["歸納1","歸納2","歸納3"],"teaching_tip":"下一步教學建議"}\n資料：${JSON.stringify({ title: act.title, responses: resps.map((r) => ({ name: r.student_name, text: r.text || r.answer })) })}`;
-          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, null, { jsonMode: true });
-          analysis = { ...C.parseJsonFromLlm(raw), source: 'gemini' };
+          analysis = { ...C.parseJsonFromLlm(await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, null, { jsonMode: true })), source: 'gemini' };
         } catch (e) { alert('Gemini 分析失敗：' + e.message); }
       }
       if (!analysis) {
         analysis = {
           headline: `共收到 ${resps.length} 份思考證據`,
-          summary: `本次「${act.title}」已收集 ${resps.length} 位學生回應。建議挑選 1-2 位觀點不同的同學口頭延伸說明理由（於系統設定填入 Gemini API Key 可啟用深度語意迷思歸納）。`,
-          themes: ['全班參與即時回饋', '可結合隨機抽籤延伸追問', '適合進行同儕觀點交換'],
+          summary: `本次「${act.title}」已收集 ${resps.length} 位學生回應。建議挑選 1-2 位不同觀點同學口頭延伸說明理由。`,
+          themes: ['全班參與即時回饋', '可結合星空抽籤延伸追問'],
           teaching_tip: '先展示代表性回應，再引導全班歸納核心重點。',
           source: 'local_demo',
         };
@@ -1632,7 +1577,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const ctx = canvas.getContext('2d');
       if (video.videoWidth) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-
       const modeSel = document.getElementById('camMode');
       const modeLabel = modeSel.options[modeSel.selectedIndex].text;
       const custom = document.getElementById('camCustomPrompt').value.trim();
@@ -1640,14 +1584,11 @@ D. 備課、批改與回饋占走所有時間</textarea>
       let parsed = null;
       if (cfg.geminiKey) {
         try {
-          const prompt = `你是教室鏡頭 AI 辨識助教（不儲存照片、不做人臉辨識）。模式：${modeLabel}。自訂條件：${custom || '無'}。請統計畫面中各分類人數，嚴格回傳純 JSON：{"total_detected":人數,"confidence":95,"counts":[{"label":"分類1","count":1},{"label":"分類2","count":0}],"description":"簡短描述畫面手勢或作答情況"}`;
-          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, dataUrl, { jsonMode: true });
-          parsed = C.parseJsonFromLlm(raw);
+          const prompt = `你是教室鏡頭 AI 辨識助教（不儲存照片、不做人臉辨識）。模式：${modeLabel}。自訂條件：${custom || '無'}。統計畫面中各分類人數，回傳純 JSON：{"total_detected":人數,"confidence":95,"counts":[{"label":"分類1","count":1},{"label":"分類2","count":0}],"description":"簡短描述"}`;
+          parsed = C.parseJsonFromLlm(await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, dataUrl, { jsonMode: true }));
         } catch (e) { alert('Gemini 鏡頭辨識失敗：' + e.message); }
       }
-      if (!parsed) {
-        parsed = { total_detected: 1, confidence: 92, counts: [{ label: '是 / 符合', count: 1 }, { label: '否 / 不符合', count: 0 }, { label: '無法辨識', count: 0 }], description: '示範辨識結果（設定 Gemini API Key 後即啟用真實鏡頭 AI 視覺辨識）。' };
-      }
+      if (!parsed) parsed = { total_detected: 1, confidence: 92, counts: [{ label: '是 / 符合', count: 1 }, { label: '否 / 不符合', count: 0 }], description: '示範辨識結果（填入 Gemini Key 後啟用真實視覺辨識）。' };
       lastCamAnalysis = { ...parsed, mode_label: modeLabel };
       document.getElementById('camResultBox').style.display = 'block';
       document.getElementById('camDesc').textContent = `共辨識 ${parsed.total_detected} 人，AI 信心 ${parsed.confidence}%。${parsed.description}`;
@@ -1676,9 +1617,17 @@ D. 備課、批改與回饋占走所有時間</textarea>
           return `<div class="bar-row"><div class="bar-header"><span>${C.esc(c.label)}</span><span>${c.count} 人 (${pct}%)</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.max(pct, c.count ? 8 : 0)}%">${c.count}</div></div></div>`;
         }).join('')}`;
       closeCameraModal();
+      goStage(3);
     }
 
     // ---- Groups, Points, Picker, Timer ----
+    async function quickFunGroups() {
+      if (!students.length) return alert('尚無學生加入，請先讓學生掃碼或點右上角「🧪 體驗測試 → 新增模擬學生」');
+      const count = Math.min(6, Math.max(2, Math.ceil(students.length / 3)));
+      document.getElementById('groupCountInput').value = count;
+      await createFunGroups();
+      await randomAssignGroups();
+    }
     async function createFunGroups() {
       const n = parseInt(document.getElementById('groupCountInput').value, 10) || 3;
       const shuffled = [...C.FUN_GROUP_NAMES].sort(() => Math.random() - 0.5);
@@ -1718,15 +1667,13 @@ D. 備課、批改與回饋占走所有時間</textarea>
       }
       renderRoster();
     }
-
     async function pickRandomStudent() {
-      if (!students.length) return alert('請先讓學生加入或點擊「+ 模擬學生」');
+      if (!students.length) return alert('請先讓學生加入或點「🧪 體驗測試 → 新增模擬學生」');
       const winner = students[Math.floor(Math.random() * students.length)];
       lastPickedStudent = winner;
       await syncSessionRow({ picked_student: { id: winner.id, name: winner.name, ts: Date.now() } });
-      const overlay = document.getElementById('pickerOverlay');
+      document.getElementById('pickerOverlay').classList.add('open');
       const nameEl = document.getElementById('pickerWinnerName');
-      overlay.classList.add('open');
       let ticks = 0;
       const spin = setInterval(() => {
         nameEl.textContent = students[Math.floor(Math.random() * students.length)].name;
@@ -1766,10 +1713,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
       btn.textContent = '⏹ 停止即時收音字幕';
     }
     async function sendManualTranscript() {
-      const inp = document.getElementById('manualSubInput');
-      if (!inp.value.trim()) return;
-      await pushTranscript(inp.value.trim());
-      inp.value = '';
+      const inp = document.getElementById('manualSubInput'); if (!inp.value.trim()) return;
+      await pushTranscript(inp.value.trim()); inp.value = '';
     }
     async function pushTranscript(text) {
       const lang = document.getElementById('targetSubLang').value;
@@ -1778,9 +1723,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       if (lang !== 'zh-TW') {
         if (cfg.geminiKey) {
           try { translated = (await C.callGemini(cfg.geminiKey, cfg.geminiModel, `將以下課堂口語精簡自然翻譯為 ${lang}，只輸出譯文：\n${text}`)) || text; } catch (_) {}
-        } else {
-          translated = `[${lang} 字幕預覽] ${text}`;
-        }
+        } else { translated = `[${lang} 字幕預覽] ${text}`; }
       }
       const item = { original: text, translated, target_lang: lang, speak_tts, ts: Date.now() };
       transcripts.push(item);
@@ -1790,7 +1733,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       await syncSessionRow({ latest_transcript: item });
     }
 
-    // ---- Exit Ticket & Session Report ----
+    // ---- Exit Ticket & Report ----
     async function generateExitTicket() {
       let promptStr = '回顧今天這堂課，你收穫最大的一個觀念是什麼？還有什麼想補充或提問的地方？';
       if (cfg.geminiKey && activities.length) {
@@ -1801,28 +1744,26 @@ D. 備課、批改與回饋占走所有時間</textarea>
       }
       exitTicket = { id: C.genId('et_'), title: 'Exit Ticket 課後回饋', reflection_prompt: promptStr, ts: Date.now() };
       await syncSessionRow({ exit_ticket: exitTicket });
-      renderExitTicketStage();
+      renderExitTicketPanel();
+      goStage(4);
     }
 
     async function generateSessionReport() {
       openModal('reportModal');
       document.getElementById('reportLoading').style.display = 'block';
       document.getElementById('reportContent').style.display = 'none';
-
       const durationMin = Math.max(1, Math.round((Date.now() - sessionCreatedAt) / 60000));
       const totalInt = responses.length + danmakuList.length + exitResponses.length;
       const avgRate = students.length && activities.length ? Math.round((responses.length / (students.length * activities.length)) * 1000) / 10 : 0;
       let level = avgRate >= 60 || totalInt >= 15 ? '高' : (totalInt >= 5 ? '中' : '待提升');
       let aiSummary = `本次「${cfg.courseTitle}」歷時 ${durationMin} 分鐘，共有 ${students.length} 位學生參與，累計 ${totalInt} 次互動（${activities.length} 題、${responses.length} 筆作答、${danmakuList.length} 則彈幕）。平均參與率 ${avgRate}%，互動程度為「${level}」。`;
-      let recs = ['針對作答分歧題目於下節課前做 2 分鐘暖身回顧。', '善用分組與隨機抽籤鼓勵較少發言學生表達。', '將 Exit Ticket 回饋整理為差異化補強重點。'];
+      let recs = ['針對作答分歧題目於下節課前做 2 分鐘暖身回顧。', '善用分組與星空抽籤鼓勵較少發言學生表達。', '將 Exit Ticket 回饋整理為差異化補強重點。'];
 
       if (cfg.geminiKey) {
         try {
           const prompt = `你是台灣教學評鑑專家，請為本節課撰寫《INTERACT SESSION REPORT》AI 總評（繁體中文），嚴格回傳純 JSON：{"engagement_level":"高/中/低","ai_summary":"180字深度分析","recommendations":["建議1","建議2","建議3"]}\n課堂數據：${JSON.stringify({ title: cfg.courseTitle, participants: students.length, activities: activities.map((a) => a.title), responses_count: responses.length, danmaku: danmakuList.slice(-10).map((d) => d.text), exit_ticket: exitResponses.slice(-10) })}`;
           const parsed = C.parseJsonFromLlm(await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, null, { jsonMode: true }));
-          level = parsed.engagement_level || level;
-          aiSummary = parsed.ai_summary || aiSummary;
-          recs = parsed.recommendations || recs;
+          level = parsed.engagement_level || level; aiSummary = parsed.ai_summary || aiSummary; recs = parsed.recommendations || recs;
         } catch (_) {}
       }
 
@@ -1835,15 +1776,10 @@ D. 備課、批改與回饋占走所有時間</textarea>
       }).sort((a, b) => b.points - a.points || b.total - a.total);
 
       lastReport = {
-        generated_at: new Date().toLocaleString('zh-TW'),
-        title: cfg.courseTitle,
-        room_code: roomCode,
+        generated_at: new Date().toLocaleString('zh-TW'), title: cfg.courseTitle, room_code: roomCode,
         kpi: { participants: students.length, total_interactions: totalInt, activities_count: activities.length, responses_count: responses.length, avg_participation_rate: avgRate, duration_minutes: durationMin, engagement_level: level },
-        ai_summary: aiSummary,
-        recommendations: recs,
-        student_rows: studentRows,
+        ai_summary: aiSummary, recommendations: recs, student_rows: studentRows,
       };
-
       const k = lastReport.kpi;
       document.getElementById('reportKpiGrid').innerHTML = `
         <div class="kpi-card"><div class="kpi-val">${k.participants}</div><div class="kpi-lbl">參與人數</div></div>
@@ -1860,7 +1796,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
       document.getElementById('reportLoading').style.display = 'none';
       document.getElementById('reportContent').style.display = 'block';
     }
-
     function exportHtmlReport() { if (lastReport) C.openPrintableReportHtml(lastReport); }
     function exportCsvReport() { if (lastReport) C.downloadFile(`InterAct_Report_${roomCode}.csv`, C.buildCsvContent(lastReport, activities, responses), 'text/csv;charset=utf-8'); }
 
@@ -1873,11 +1808,11 @@ D. 備課、批改與回饋占走所有時間</textarea>
         students.push(st);
         if (sb) await sb.from('ia_students').upsert(st);
       }
-      renderRoster();
+      renderRoster(); updateWrapupStats();
     }
     async function simulateResponses() {
       const act = activities.find((a) => a.id === activeActivityId);
-      if (!act) return alert('請先發布任一課堂互動題目');
+      if (!act) return alert('請先從下方 Dock 發布任一課堂互動題目！');
       if (!students.length) await spawnDemoStudents();
       const samples = ['讓每位學生留下思考證據非常實用！', 'AI 即時摘要可以很快看到全班迷思。', '彈幕跟文字雲讓害羞同學也敢參與。', '先思考再同儕討論效果最好！'];
       const words = ['高互動', '即時回饋', 'AI助教', '參與感', '高互動', '思考證據'];
@@ -1892,12 +1827,11 @@ D. 備課、批改與回饋占走所有時間</textarea>
         responses.push(r);
         if (sb) await sb.from('ia_responses').upsert(r);
       }
-      renderHistory(); renderStage();
+      renderHistory(); renderStage(); updateWrapupStats(); goStage(3);
     }
-
     function toggleDanmaku() {
       danmakuEnabled = !danmakuEnabled;
-      document.getElementById('danmakuToggleBtn').textContent = `💬 彈幕：${danmakuEnabled ? '開' : '關'}`;
+      document.getElementById('danmakuToggleBtn').innerHTML = `<span class="ico">💬</span><span>彈幕：${danmakuEnabled ? '開' : '關'}</span>`;
       syncSessionRow({ danmaku_enabled: danmakuEnabled });
     }
     function openStudentPreview() { window.open(getStudentJoinUrl(), '_blank'); }
@@ -1906,209 +1840,117 @@ D. 備課、批改與回饋占走所有時間</textarea>
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
     // =========================================================================
-    // Classroom Material Presenter (PDF / PPTX / AI Deck) + Fullscreen + Pen
+    // Stage 2: Digital Whiteboard Material Presenter (PDF/PPTX + Zoom + Pen)
     // =========================================================================
-    let stageMode = 'interact'; // 'interact' | 'presenter'
-    let presenterData = null;   // { kind: 'pdf'|'deck', title, total, pdfDoc?, slides?, themeKey }
-    let presenterIndex = 0;     // 0-based page/slide index
-    let presenterZoom = 1.0;    // 0.5 ~ 3.0 (digital whiteboard zoom)
+    let presenterData = null;
+    let presenterIndex = 0;
+    let presenterZoom = 1.0;
     let penEnabled = false;
     let penDrawing = false;
-    let aiDeckSourceDoc = null;
-    let generatedDeck = null;
 
     function updateZoomLabel() {
       const el = document.getElementById('presenterZoomLabel');
       if (el) el.textContent = `${Math.round(presenterZoom * 100)}%`;
     }
-
     function zoomPresenter(delta) {
       if (!presenterData) return;
       presenterZoom = Math.max(0.5, Math.min(3.0, Math.round((presenterZoom + delta) * 100) / 100));
-      updateZoomLabel();
-      renderCurrentSlide();
+      updateZoomLabel(); renderCurrentSlide();
     }
-
     function resetPresenterZoom() {
       if (!presenterData) return;
-      presenterZoom = 1.0;
-      updateZoomLabel();
-      renderCurrentSlide();
+      presenterZoom = 1.0; updateZoomLabel(); renderCurrentSlide();
     }
-
-    function switchStageMode(mode) {
-      stageMode = mode;
-      const isPres = mode === 'presenter';
-      document.getElementById('stageBody').style.display = isPres ? 'none' : 'block';
-      document.getElementById('presenterStage').style.display = isPres ? 'flex' : 'none';
-      document.getElementById('tabInteractBtn').className = isPres ? 'btn btn-sm' : 'btn btn-sm btn-primary';
-      document.getElementById('tabPresenterBtn').className = isPres ? 'btn btn-sm btn-primary' : 'btn btn-sm';
-      if (isPres && presenterData) renderCurrentSlide();
-    }
-
     async function toggleStageFullscreen() {
       const panel = document.getElementById('stagePanel');
       try {
         if (!document.fullscreenElement) {
-          if (stageMode !== 'presenter' && presenterData) switchStageMode('presenter');
+          if (currentStage !== 2) goStage(2);
           await panel.requestFullscreen();
-        } else {
-          await document.exitFullscreen();
-        }
-      } catch (e) {
-        alert('無法切換全螢幕：' + (e.message || e));
-      }
+        } else { await document.exitFullscreen(); }
+      } catch (e) { alert('無法切換全螢幕：' + (e.message || e)); }
     }
-
     document.addEventListener('fullscreenchange', () => {
-      const isFs = Boolean(document.fullscreenElement);
-      document.getElementById('fullscreenBtn').textContent = isFs ? '✕ 退出全螢幕' : '⛶ 全螢幕';
-      if (stageMode === 'presenter' && presenterData) {
-        setTimeout(() => renderCurrentSlide(), 120);
-      }
+      document.getElementById('fullscreenBtn').textContent = document.fullscreenElement ? '✕ 退出全螢幕' : '⛶ 全螢幕';
+      if (currentStage === 2 && presenterData) setTimeout(() => renderCurrentSlide(), 120);
     });
-
     document.addEventListener('keydown', (ev) => {
-      if (stageMode !== 'presenter' || !presenterData) return;
-      const tag = (ev.target && ev.target.tagName) || '';
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
-      if (ev.key === 'ArrowRight' || ev.key === 'PageDown' || ev.key === ' ') {
-        ev.preventDefault();
-        presenterNext();
-      } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
-        ev.preventDefault();
-        presenterPrev();
-      } else if (ev.key === '+' || ev.key === '=') {
-        ev.preventDefault();
-        zoomPresenter(0.15);
-      } else if (ev.key === '-') {
-        ev.preventDefault();
-        zoomPresenter(-0.15);
-      } else if (ev.key === '0') {
-        ev.preventDefault();
-        resetPresenterZoom();
-      }
+      if (currentStage !== 2 || !presenterData) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((ev.target && ev.target.tagName) || '')) return;
+      if (ev.key === 'ArrowRight' || ev.key === 'PageDown' || ev.key === ' ') { ev.preventDefault(); presenterNext(); }
+      else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') { ev.preventDefault(); presenterPrev(); }
+      else if (ev.key === '+' || ev.key === '=') { ev.preventDefault(); zoomPresenter(0.15); }
+      else if (ev.key === '-') { ev.preventDefault(); zoomPresenter(-0.15); }
+      else if (ev.key === '0') { ev.preventDefault(); resetPresenterZoom(); }
     });
-
-    // Support Ctrl+Wheel zoom, mouse drag-to-pan (when pen off), and 2-finger pinch zoom on digital whiteboards
     (function bindPresenterViewportGestures() {
       const vp = document.getElementById('presenterViewport');
       let panning = false, startX = 0, startY = 0, startSL = 0, startST = 0;
       let pinchStartDist = 0, pinchStartZoom = 1.0;
-
       vp.addEventListener('wheel', (e) => {
-        if (stageMode !== 'presenter' || !presenterData) return;
-        if (e.ctrlKey || e.metaKey) {
-          e.preventDefault();
-          zoomPresenter(e.deltaY < 0 ? 0.15 : -0.15);
-        }
+        if (currentStage !== 2 || !presenterData) return;
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomPresenter(e.deltaY < 0 ? 0.15 : -0.15); }
       }, { passive: false });
-
       vp.addEventListener('mousedown', (e) => {
-        if (penEnabled || stageMode !== 'presenter' || !presenterData || presenterZoom <= 1.0) return;
-        if (e.target.closest('button')) return;
-        panning = true;
-        startX = e.clientX; startY = e.clientY;
-        startSL = vp.scrollLeft; startST = vp.scrollTop;
-        vp.style.cursor = 'grabbing';
+        if (penEnabled || currentStage !== 2 || !presenterData || presenterZoom <= 1.0 || e.target.closest('button')) return;
+        panning = true; startX = e.clientX; startY = e.clientY; startSL = vp.scrollLeft; startST = vp.scrollTop; vp.style.cursor = 'grabbing';
       });
-      window.addEventListener('mousemove', (e) => {
-        if (!panning) return;
-        vp.scrollLeft = startSL - (e.clientX - startX);
-        vp.scrollTop = startST - (e.clientY - startY);
-      });
-      window.addEventListener('mouseup', () => {
-        if (panning) { panning = false; vp.style.cursor = 'default'; }
-      });
-
+      window.addEventListener('mousemove', (e) => { if (!panning) return; vp.scrollLeft = startSL - (e.clientX - startX); vp.scrollTop = startST - (e.clientY - startY); });
+      window.addEventListener('mouseup', () => { if (panning) { panning = false; vp.style.cursor = 'default'; } });
       vp.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2 && stageMode === 'presenter' && presenterData) {
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          pinchStartDist = Math.hypot(dx, dy);
+        if (e.touches.length === 2 && currentStage === 2 && presenterData) {
+          pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
           pinchStartZoom = presenterZoom;
         }
       }, { passive: true });
       vp.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && pinchStartDist > 10 && stageMode === 'presenter' && presenterData) {
+        if (e.touches.length === 2 && pinchStartDist > 10 && currentStage === 2 && presenterData) {
           e.preventDefault();
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          const dist = Math.hypot(dx, dy);
+          const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
           const next = Math.max(0.5, Math.min(3.0, Math.round((pinchStartZoom * (dist / pinchStartDist)) * 20) / 20));
-          if (Math.abs(next - presenterZoom) >= 0.05) {
-            presenterZoom = next;
-            updateZoomLabel();
-            renderCurrentSlide();
-          }
+          if (Math.abs(next - presenterZoom) >= 0.05) { presenterZoom = next; updateZoomLabel(); renderCurrentSlide(); }
         }
       }, { passive: false });
       vp.addEventListener('touchend', () => { pinchStartDist = 0; });
     })();
 
     async function openTeachingMaterialToPresent(file) {
-      switchStageMode('presenter');
+      goStage(2);
       const emptyEl = document.getElementById('presenterEmpty');
       emptyEl.style.display = 'block';
-      emptyEl.innerHTML = `<div style="font-size:44px;margin-bottom:8px;">⏳</div><h3>正在載入「${C.esc(file.name)}」...</h3><p style="color:#94a3b8;margin-top:6px;">請稍候</p>`;
+      emptyEl.innerHTML = `<div style="font-size:44px;margin-bottom:8px;">⏳</div><h3>正在載入「${C.esc(file.name)}」...</h3>`;
       document.getElementById('slideFrameWrap').style.display = 'none';
       document.getElementById('presenterToolbar').style.display = 'none';
-
       try {
         const doc = await C.extractTeachingDocument(file);
         if (doc.kind === 'pdf' && doc.pdfDoc) {
-          presenterData = {
-            kind: 'pdf',
-            title: doc.fileName,
-            total: doc.totalPages,
-            pdfDoc: doc.pdfDoc,
-            pages: doc.pages,
-            themeKey: 'tech_dark',
-          };
+          presenterData = { kind: 'pdf', title: doc.fileName, total: doc.totalPages, pdfDoc: doc.pdfDoc, pages: doc.pages, themeKey: 'tech_dark' };
         } else {
-          // Convert PPTX / DOCX / Image / TXT into interactive slide deck
           const slides = doc.pages.map((p, idx) => {
             const lines = (p.text || '').split('\n').map((s) => s.trim()).filter(Boolean);
             const notesIdx = lines.findIndex((l) => l.startsWith('[講者備忘稿]'));
-            let notes = '';
-            if (notesIdx !== -1) {
-              notes = lines.splice(notesIdx).join(' ').replace('[講者備忘稿]', '').trim();
-            }
+            const notes = notesIdx !== -1 ? lines.splice(notesIdx).join(' ').replace('[講者備忘稿]', '').trim() : '';
             const title = lines.length ? lines[0].slice(0, 80) : `${doc.fileName} — 第 ${idx + 1} 頁`;
             const bullets = lines.slice(1, 9);
             return {
               layout: idx === 0 && !p.images?.length && bullets.length <= 2 ? 'cover' : 'content',
-              tag: `${doc.kind.toUpperCase()} ｜ 第 ${idx + 1} 頁`,
-              title,
+              tag: `${doc.kind.toUpperCase()} ｜ 第 ${idx + 1} 頁`, title,
               subtitle: idx === 0 ? bullets.join(' ｜ ') : '',
               bullets: idx === 0 && !p.images?.length && bullets.length <= 2 ? [] : bullets,
-              images: p.images || [],
-              speaker_notes: notes,
-              interaction_prompt: '',
+              images: p.images || [], speaker_notes: notes, interaction_prompt: '',
             };
           });
-          presenterData = {
-            kind: 'deck',
-            title: doc.fileName.replace(/\.(pptx|docx|txt|md)$/i, ''),
-            total: slides.length,
-            slides,
-            themeKey: 'tech_dark',
-          };
+          presenterData = { kind: 'deck', title: doc.fileName.replace(/\.(pptx|docx|txt|md)$/i, ''), total: slides.length, slides, themeKey: 'tech_dark' };
         }
-        presenterIndex = 0;
-        presenterZoom = 1.0;
-        updateZoomLabel();
+        presenterIndex = 0; presenterZoom = 1.0; updateZoomLabel();
         emptyEl.style.display = 'none';
         document.getElementById('slideFrameWrap').style.display = 'flex';
         document.getElementById('presenterToolbar').style.display = 'flex';
         document.getElementById('slideThemeSelect').style.display = presenterData.kind === 'deck' ? 'inline-block' : 'none';
         document.getElementById('exportPptxBtn').style.display = presenterData.kind === 'deck' ? 'inline-flex' : 'none';
         await renderCurrentSlide();
-      } catch (e) {
-        alert('開啟教材失敗：' + (e.message || e));
-      } finally {
-        document.getElementById('presenterFileInput').value = '';
-      }
+      } catch (e) { alert('開啟教材失敗：' + (e.message || e)); }
+      finally { document.getElementById('presenterFileInput').value = ''; }
     }
 
     async function renderCurrentSlide() {
@@ -2117,7 +1959,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const total = presenterData.total;
       presenterIndex = Math.max(0, Math.min(total - 1, presenterIndex));
       document.getElementById('presenterPageCounter').textContent = `${presenterIndex + 1} / ${total}`;
-
       const pdfCanvas = document.getElementById('pdfSlideCanvas');
       const htmlCard = document.getElementById('htmlSlideCard');
       const wrap = document.getElementById('slideFrameWrap');
@@ -2127,9 +1968,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const availH = Math.max(240, vpEl.clientHeight - 36);
 
       if (presenterData.kind === 'pdf' && presenterData.pdfDoc) {
-        htmlCard.style.display = 'none';
-        pdfCanvas.style.display = 'block';
-        notesBar.style.display = 'none';
+        htmlCard.style.display = 'none'; pdfCanvas.style.display = 'block'; notesBar.style.display = 'none';
         const page = await presenterData.pdfDoc.getPage(presenterIndex + 1);
         const baseVp = page.getViewport({ scale: 1.0 });
         const fitScale = Math.min(availW / baseVp.width, availH / baseVp.height);
@@ -2137,94 +1976,46 @@ D. 備課、批改與回饋占走所有時間</textarea>
         const cssH = Math.round(baseVp.height * fitScale * presenterZoom);
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         const renderVp = page.getViewport({ scale: fitScale * presenterZoom * dpr });
-
-        pdfCanvas.width = Math.round(renderVp.width);
-        pdfCanvas.height = Math.round(renderVp.height);
-        pdfCanvas.style.width = `${cssW}px`;
-        pdfCanvas.style.height = `${cssH}px`;
-        wrap.style.width = `${cssW}px`;
-        wrap.style.height = `${cssH}px`;
-
+        pdfCanvas.width = Math.round(renderVp.width); pdfCanvas.height = Math.round(renderVp.height);
+        pdfCanvas.style.width = `${cssW}px`; pdfCanvas.style.height = `${cssH}px`;
+        wrap.style.width = `${cssW}px`; wrap.style.height = `${cssH}px`;
         await page.render({ canvasContext: pdfCanvas.getContext('2d'), viewport: renderVp }).promise;
         syncPenCanvasSize(pdfCanvas);
       } else if (presenterData.kind === 'deck') {
-        pdfCanvas.style.display = 'none';
-        htmlCard.style.display = 'flex';
+        pdfCanvas.style.display = 'none'; htmlCard.style.display = 'flex';
         const baseW = 960, baseH = 540;
-        const fitScale = Math.min(availW / baseW, availH / baseH);
-        const effScale = fitScale * presenterZoom;
-        const cssW = Math.round(baseW * effScale);
-        const cssH = Math.round(baseH * effScale);
-        wrap.style.width = `${cssW}px`;
-        wrap.style.height = `${cssH}px`;
-        htmlCard.style.width = `${baseW}px`;
-        htmlCard.style.height = `${baseH}px`;
-        htmlCard.style.position = 'absolute';
-        htmlCard.style.top = '0';
-        htmlCard.style.left = '0';
+        const effScale = Math.min(availW / baseW, availH / baseH) * presenterZoom;
+        wrap.style.width = `${Math.round(baseW * effScale)}px`; wrap.style.height = `${Math.round(baseH * effScale)}px`;
+        htmlCard.style.width = `${baseW}px`; htmlCard.style.height = `${baseH}px`;
+        htmlCard.style.position = 'absolute'; htmlCard.style.top = '0'; htmlCard.style.left = '0';
         htmlCard.style.transform = `scale(${effScale})`;
-
         const s = presenterData.slides[presenterIndex];
         const th = C.SLIDE_THEMES[presenterData.themeKey] || C.SLIDE_THEMES.tech_dark;
-        htmlCard.style.background = th.bg;
-        htmlCard.style.color = th.textColor;
-        htmlCard.style.borderTop = `8px solid ${th.accent}`;
-
+        htmlCard.style.background = th.bg; htmlCard.style.color = th.textColor; htmlCard.style.borderTop = `8px solid ${th.accent}`;
         const hasImg = s.images && s.images.length > 0;
-        let inner = '';
-        if (s.layout === 'cover') {
-          inner = `
-            <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px;">
-              <div style="font-size:14px;font-weight:800;letter-spacing:2px;color:${th.accent};text-transform:uppercase;">${C.esc(s.tag || 'INTERACT AI PRESENTATION')}</div>
-              <h1 style="font-size:40px;line-height:1.28;color:${th.titleColor};max-width:820px;">${C.esc(s.title)}</h1>
-              ${s.subtitle ? `<p style="font-size:20px;color:${th.accent};max-width:740px;">${C.esc(s.subtitle)}</p>` : ''}
-              ${(s.bullets || []).length ? `<div style="margin-top:8px;font-size:15px;opacity:.88;">${s.bullets.map((b) => C.esc(b)).join('  ｜  ')}</div>` : ''}
-            </div>`;
-        } else {
-          inner = `
-            <div>
-              ${s.tag ? `<div style="font-size:13px;font-weight:800;color:${th.accent};margin-bottom:4px;">${C.esc(s.tag)}</div>` : ''}
-              <h2 style="font-size:30px;line-height:1.28;color:${th.titleColor};margin-bottom:18px;">${C.esc(s.title)}</h2>
-              <div style="display:grid;grid-template-columns:${hasImg ? '1.15fr 1fr' : '1fr'};gap:22px;align-items:start;">
-                <ul style="margin-left:22px;font-size:19px;line-height:1.75;color:${th.textColor};">
-                  ${(s.bullets || []).map((b) => `<li style="margin-bottom:8px;">${C.esc(b)}</li>`).join('') || '<li>（本頁為圖表展示頁）</li>'}
-                </ul>
-                ${hasImg ? `<div style="text-align:center;"><img src="${s.images[0]}" style="max-width:100%;max-height:310px;border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.25);" /></div>` : ''}
-              </div>
-            </div>
-            ${s.interaction_prompt ? `
-              <div style="background:${th.accentSoft};border:1.5px solid ${th.accent};border-radius:12px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
-                <div style="font-size:15.5px;font-weight:700;color:${th.titleColor};">🎯 課堂互動提問：${C.esc(s.interaction_prompt)}</div>
-                <button class="btn btn-sm btn-primary" style="white-space:nowrap;" onclick="pushSlideInteractionPrompt()">🚀 派發這題給全班</button>
-              </div>` : ''}`;
-        }
-
-        htmlCard.innerHTML = inner + `<div style="font-size:12px;opacity:.65;display:flex;justify-content:space-between;margin-top:10px;"><span>${C.esc(presenterData.title)}</span><span>${presenterIndex + 1} / ${total}</span></div>`;
-
-        if (s.speaker_notes) {
-          notesBar.style.display = 'block';
-          document.getElementById('presenterNotesText').textContent = s.speaker_notes;
-        } else {
-          notesBar.style.display = 'none';
-        }
+        htmlCard.innerHTML = (s.layout === 'cover'
+          ? `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;">
+               <div style="font-size:14px;font-weight:800;letter-spacing:2px;color:${th.accent};">${C.esc(s.tag || 'INTERACT')}</div>
+               <h1 style="font-size:40px;color:${th.titleColor};">${C.esc(s.title)}</h1>
+               ${s.subtitle ? `<p style="font-size:20px;color:${th.accent};">${C.esc(s.subtitle)}</p>` : ''}
+             </div>`
+          : `<div>
+               ${s.tag ? `<div style="font-size:13px;font-weight:800;color:${th.accent};margin-bottom:4px;">${C.esc(s.tag)}</div>` : ''}
+               <h2 style="font-size:30px;color:${th.titleColor};margin-bottom:16px;">${C.esc(s.title)}</h2>
+               <div style="display:grid;grid-template-columns:${hasImg ? '1.15fr 1fr' : '1fr'};gap:20px;align-items:start;">
+                 <ul style="margin-left:22px;font-size:19px;line-height:1.75;">${(s.bullets || []).map((b) => `<li style="margin-bottom:8px;">${C.esc(b)}</li>`).join('') || '<li>（本頁為圖表展示頁）</li>'}</ul>
+                 ${hasImg ? `<div style="text-align:center;"><img src="${s.images[0]}" style="max-width:100%;max-height:310px;border-radius:10px;" /></div>` : ''}
+               </div>
+             </div>`) + `<div style="font-size:12px;opacity:.65;display:flex;justify-content:space-between;"><span>${C.esc(presenterData.title)}</span><span>${presenterIndex + 1} / ${total}</span></div>`;
+        if (s.speaker_notes) { notesBar.style.display = 'block'; document.getElementById('presenterNotesText').textContent = s.speaker_notes; }
+        else notesBar.style.display = 'none';
         syncPenCanvasSize(wrap);
       }
     }
-
     function presenterPrev() { if (presenterData && presenterIndex > 0) { presenterIndex--; renderCurrentSlide(); } }
     function presenterNext() { if (presenterData && presenterIndex < presenterData.total - 1) { presenterIndex++; renderCurrentSlide(); } }
     function changeSlideTheme(val) { if (presenterData) { presenterData.themeKey = val; renderCurrentSlide(); } }
 
-    async function pushSlideInteractionPrompt() {
-      if (!presenterData || presenterData.kind !== 'deck') return;
-      const s = presenterData.slides[presenterIndex];
-      if (!s?.interaction_prompt) return;
-      await pushActivity({ type: 'open', title: s.interaction_prompt, prompt: `出自簡報：${s.title}`, options: [], questions: [] });
-      if (document.fullscreenElement) await document.exitFullscreen();
-      switchStageMode('interact');
-    }
-
-    // ---- Annotation Pen on Slides ----
     function syncPenCanvasSize(targetEl) {
       const pen = document.getElementById('slidePenCanvas');
       const rect = targetEl.getBoundingClientRect();
@@ -2248,70 +2039,41 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const ctx = pen.getContext('2d');
       const getPos = (e) => {
         const r = pen.getBoundingClientRect();
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        return { x: (clientX - r.left) * (pen.width / r.width), y: (clientY - r.top) * (pen.height / r.height) };
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: (cx - r.left) * (pen.width / r.width), y: (cy - r.top) * (pen.height / r.height) };
       };
-      const start = (e) => {
-        if (!penEnabled) return;
-        e.preventDefault();
-        penDrawing = true;
-        const p = getPos(e);
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-      };
-      const move = (e) => {
-        if (!penEnabled || !penDrawing) return;
-        e.preventDefault();
-        const p = getPos(e);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
-      };
+      const start = (e) => { if (!penEnabled) return; e.preventDefault(); penDrawing = true; const p = getPos(e); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+      const move = (e) => { if (!penEnabled || !penDrawing) return; e.preventDefault(); const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
       const end = () => { penDrawing = false; };
-      pen.addEventListener('mousedown', start);
-      pen.addEventListener('mousemove', move);
-      window.addEventListener('mouseup', end);
-      pen.addEventListener('touchstart', start, { passive: false });
-      pen.addEventListener('touchmove', move, { passive: false });
-      window.addEventListener('touchend', end);
+      pen.addEventListener('mousedown', start); pen.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+      pen.addEventListener('touchstart', start, { passive: false }); pen.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', end);
     })();
 
     async function pushCurrentSlideToPinboard() {
       if (!presenterData) return;
-      let imgData = null;
-      let slideTitle = `${presenterData.title} — 第 ${presenterIndex + 1} 頁標註`;
-      if (presenterData.kind === 'pdf') {
-        imgData = document.getElementById('pdfSlideCanvas').toDataURL('image/jpeg', 0.8);
-      } else {
-        const s = presenterData.slides[presenterIndex];
-        slideTitle = `${s.title}（請標註重點）`;
-        if (s.images && s.images[0]) imgData = s.images[0];
-      }
-      await pushActivity({ type: 'draw', title: slideTitle, prompt: '請在畫面上點擊標註你認為最重要的地方或疑問處！', options: [], image_data: imgData, questions: [] });
+      let imgData = null, slideTitle = `${presenterData.title} — 第 ${presenterIndex + 1} 頁標註`;
+      if (presenterData.kind === 'pdf') imgData = document.getElementById('pdfSlideCanvas').toDataURL('image/jpeg', 0.8);
+      else { const s = presenterData.slides[presenterIndex]; slideTitle = `${s.title}（請標註重點）`; if (s.images?.[0]) imgData = s.images[0]; }
       if (document.fullscreenElement) await document.exitFullscreen();
-      switchStageMode('interact');
+      await pushActivity({ type: 'draw', title: slideTitle, prompt: '請在畫面上點擊標註你認為最重要的地方或疑問處！', options: [], image_data: imgData, questions: [] });
     }
-
     function aiQuizFromCurrentSlide() {
       if (!presenterData) return;
-      let text = '';
-      if (presenterData.kind === 'pdf') {
-        text = presenterData.pages?.[presenterIndex]?.text || `教材：${presenterData.title} 第 ${presenterIndex + 1} 頁`;
-      } else {
-        const s = presenterData.slides[presenterIndex];
-        text = `【${s.title}】\n${(s.bullets || []).join('\n')}\n${s.speaker_notes || ''}`.trim();
-      }
+      let text = presenterData.kind === 'pdf'
+        ? (presenterData.pages?.[presenterIndex]?.text || `教材：${presenterData.title} 第 ${presenterIndex + 1} 頁`)
+        : `【${presenterData.slides[presenterIndex].title}】\n${(presenterData.slides[presenterIndex].bullets || []).join('\n')}`;
       if (document.fullscreenElement) document.exitFullscreen();
       document.getElementById('aiMaterialText').value = text;
       openModal('aiQuizModal');
     }
+    async function downloadCurrentDeckPptx() {
+      if (!presenterData || presenterData.kind !== 'deck') return;
+      try { await C.exportDeckToPptx(presenterData, presenterData.themeKey || 'tech_dark'); }
+      catch (e) { alert('匯出 PPTX 失敗：' + (e.message || e)); }
+    }
 
-    // =========================================================================
-    // NotebookLM / Gemini Slide Prompt Generator (Zero API Quota, Instant!)
-    // =========================================================================
+    // ---- NotebookLM / Gemini Slide Prompt Generator ----
     function buildSlidePrompt(highlight = false) {
       const target = document.getElementById('promptTarget').value;
       const audience = document.getElementById('promptAudience').value;
@@ -2321,71 +2083,48 @@ D. 備課、批改與回饋占走所有時間</textarea>
       const style = document.getElementById('promptStyle').value;
       const topic = document.getElementById('promptTopicInput').value.trim();
       const custom = document.getElementById('promptCustomInput').value.trim();
-
       const extras = [];
-      if (document.getElementById('optStory').checked) extras.push('開場加入貼近學生日常的生活化情境導入案例，快速引發學習動機');
-      if (document.getElementById('optInteract').checked) extras.push('在課程中段穿插 2～3 頁「課堂即時互動提問頁」（適合搭配選擇題投票、文字雲或小組討論）');
-      if (document.getElementById('optVisual').checked) extras.push('每頁精簡文字不堆砌段落，優先使用流程圖、比較表格、圖解卡片呈現重點');
-      if (document.getElementById('optMisconception').checked) extras.push('安排一頁「學生常見迷思 vs. 正確觀念」對照表，幫助釐清易混淆處');
-      if (document.getElementById('optExitTicket').checked) extras.push('最後一頁提供本節核心重點總結，並設計 1 題課後 Exit Ticket 遷移反思題');
+      if (document.getElementById('optStory').checked) extras.push('開場加入生活化情境導入案例，快速引發學習動機');
+      if (document.getElementById('optInteract').checked) extras.push('中段穿插 2～3 頁課堂即時互動提問頁（適合搭配選擇題投票、文字雲或小組討論）');
+      if (document.getElementById('optVisual').checked) extras.push('每頁精簡文字，優先使用流程圖、比較表格、圖解卡片呈現重點');
+      if (document.getElementById('optMisconception').checked) extras.push('安排一頁「常見迷思 vs. 正確觀念」對照表');
+      if (document.getElementById('optExitTicket').checked) extras.push('結尾附重點總結與 1 題課後 Exit Ticket 遷移反思題');
 
-      let promptText = '';
-      if (target === 'notebooklm') {
-        promptText = [
-          `請根據我上傳的教材來源，製作一份適合課堂直接投影使用的教學簡報：`,
-          topic ? `【單元主題】${topic}` : `【單元主題】請依據上傳教材自動擬定吸引人的單元標題`,
-          `【目標對象】${audience}`,
-          `【輸出語言】${lang}`,
-          `【簡報篇幅】${slideCount}`,
-          `【教學架構】請依循「${structure}」編排投影片邏輯順序`,
-          `【視覺風格】${style}`,
-          extras.length ? `【必備內容與設計要求】\n${extras.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : '',
-          custom ? `【教師自訂重點與特別指示】\n${custom}` : '',
-          `【版面原則】標題明確、條列精煉、重點關鍵字加粗，確保教室最後一排學生也能清楚閱讀。`,
-        ].filter(Boolean).join('\n\n');
-      } else {
-        promptText = [
-          `你是一位台灣資深的數位教學設計師與簡報視覺專家。請幫我設計一份可直接用於課堂教學的完整簡報（可使用 Canvas / 簡報模式輸出）：`,
-          topic ? `• 單元主題：${topic}` : `• 單元主題：請依下方自訂內容擬定課程標題`,
-          `• 目標對象：${audience}`,
-          `• 輸出語言：${lang}`,
-          `• 簡報張數：${slideCount}`,
-          `• 教學架構：${structure}`,
-          `• 視覺風格：${style}`,
-          extras.length ? `• 必備教學元素：\n${extras.map((x, i) => `  ${i + 1}. ${x}`).join('\n')}` : '',
-          custom ? `• 教材重點與自訂要求：\n${custom}` : '• （請在此補充貼上您的教材段落或參考資料）',
-          `• 輸出格式要求：請逐頁列出「頁碼與分頁標籤」、「主標題」、「精簡重點條列（每頁 3～5 點）」、「建議圖表／視覺排版構想」，以及每頁給老師參考的「口語講解備忘稿」。`,
-        ].filter(Boolean).join('\n\n');
-      }
-
-      const area = document.getElementById('generatedPromptArea');
-      area.value = promptText;
+      const promptText = target === 'notebooklm'
+        ? [
+            `請根據我上傳的教材來源，製作一份適合課堂直接投影使用的教學簡報：`,
+            topic ? `【單元主題】${topic}` : `【單元主題】請依據上傳教材自動擬定吸引人的單元標題`,
+            `【目標對象】${audience}`, `【輸出語言】${lang}`, `【簡報篇幅】${slideCount}`,
+            `【教學架構】請依循「${structure}」編排投影片邏輯`,
+            `【視覺風格】${style}`,
+            extras.length ? `【必備內容與設計要求】\n${extras.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : '',
+            custom ? `【教師自訂重點與特別指示】\n${custom}` : '',
+            `【版面原則】標題明確、條列精煉、重點關鍵字加粗，確保教室最後一排學生也能清楚閱讀。`,
+          ].filter(Boolean).join('\n\n')
+        : [
+            `你是一位台灣資深數位教學設計師。請幫我設計一份可直接用於課堂教學的完整簡報（可使用 Canvas / 簡報模式輸出）：`,
+            topic ? `• 單元主題：${topic}` : `• 單元主題：請依下方內容擬定課程標題`,
+            `• 目標對象：${audience}`, `• 輸出語言：${lang}`, `• 簡報張數：${slideCount}`,
+            `• 教學架構：${structure}`, `• 視覺風格：${style}`,
+            extras.length ? `• 必備教學元素：\n${extras.map((x, i) => `  ${i + 1}. ${x}`).join('\n')}` : '',
+            custom ? `• 教材重點與自訂要求：\n${custom}` : '• （請在此補充貼上教材重點）',
+            `• 輸出格式：逐頁列出「分頁標籤」、「主標題」、「精簡重點條列」、「視覺圖表構想」與「口語講解備忘稿」。`,
+          ].filter(Boolean).join('\n\n');
+      document.getElementById('generatedPromptArea').value = promptText;
       if (highlight) {
         document.getElementById('copyPromptStatus').textContent = '✨ 提示詞已更新！';
         setTimeout(() => { document.getElementById('copyPromptStatus').textContent = ''; }, 2500);
       }
     }
-
     function copySlidePrompt(silent = false) {
       const area = document.getElementById('generatedPromptArea');
       if (!area.value.trim()) buildSlidePrompt();
       navigator.clipboard.writeText(area.value);
       const st = document.getElementById('copyPromptStatus');
-      st.textContent = silent ? '✅ 已自動複製提示詞，請在新分頁直接貼上！' : '✅ 已複製全部提示詞！可直接貼到 NotebookLM 或 Gemini。';
+      st.textContent = silent ? '✅ 已自動複製提示詞，請在新分頁直接貼上！' : '✅ 已複製全部提示詞！';
       setTimeout(() => { st.textContent = ''; }, 4000);
     }
 
-    async function downloadCurrentDeckPptx() {
-      const deck = presenterData && presenterData.kind === 'deck' ? presenterData : null;
-      if (!deck) return alert('目前沒有可匯出的簡報內容');
-      try {
-        await C.exportDeckToPptx(deck, deck.themeKey || 'tech_dark');
-      } catch (e) {
-        alert('匯出 PPTX 失敗：' + (e.message || e));
-      }
-    }
-
-    // Auto-reconnect & ensure session row exists when teacher switches back to tab
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && cfg.sbProject && cfg.sbKey) {
         if (!sb || !sessionSynced) connectSupabaseAndInitSession(true);
@@ -2394,7 +2133,6 @@ D. 備課、批改與回饋占走所有時間</textarea>
     });
 
     // Init
-    document.getElementById('roomCodeBadge').textContent = roomCode;
     loadCfg();
     checkTeacherLockOnStartup();
     updateRoomAccessUI();
