@@ -45,6 +45,7 @@
         <div style="display:flex;gap:6px;">
           <button class="btn btn-sm btn-primary" id="tabInteractBtn" onclick="switchStageMode('interact')">📊 即時互動看板</button>
           <button class="btn btn-sm" id="tabPresenterBtn" onclick="switchStageMode('presenter')">🖥️ 教材簡報上課</button>
+          <button class="btn btn-sm" onclick="startNewSession()" title="清空目前畫面與舊紀錄，開啟全新場次">🧹 清空開新課</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <input type="file" id="presenterFileInput" accept=".pdf,.pptx,.ppt,.docx,.txt,.md,image/*" style="display:none;" onchange="if(this.files[0]) openTeachingMaterialToPresent(this.files[0])" />
@@ -697,10 +698,11 @@ D. 備課、批改與回饋占走所有時間</textarea>
     let lastSbError = '';
     let realtimeChannel = null;
     const ROOM_STORAGE_KEY = 'interact_gh_active_room_v1';
-    function safeStorageGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
-    function safeStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
-    let roomCode = safeStorageGet(ROOM_STORAGE_KEY) || C.genRoomCode();
-    safeStorageSet(ROOM_STORAGE_KEY, roomCode);
+    function safeSessionGet(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
+    function safeSessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (_) {} }
+    try { localStorage.removeItem(ROOM_STORAGE_KEY); } catch (_) {}
+    let roomCode = safeSessionGet(ROOM_STORAGE_KEY) || C.genRoomCode();
+    safeSessionSet(ROOM_STORAGE_KEY, roomCode);
     let sessionCreatedAt = Date.now();
     let roomAccess = { pin_hash: '', pin_required: false, locked: false };
     let activePinPlain = '';
@@ -1085,10 +1087,28 @@ D. 備課、批改與回饋占走所有時間</textarea>
       await connectSupabaseAndInitSession();
     }
 
+    function renderWelcomeHome() {
+      document.getElementById('stageBody').innerHTML = `
+        <div style="text-align:center;padding:56px 20px;max-width:680px;margin:0 auto;">
+          <div style="font-size:52px;margin-bottom:12px;">🎯</div>
+          <h2 style="font-size:26px;margin-bottom:10px;">InterAct AI 高互動課堂（GitHub Pages 雲端版）</h2>
+          <p style="color:var(--text-muted);margin-bottom:20px;">
+            全新場次已準備就緒！請學生掃描右側 <strong>QR Code</strong> 加入場次，或直接點擊下方按鈕開始上課與互動。
+          </p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="document.getElementById('presenterFileInput').click()">📂 開啟 PDF / PPTX 上課</button>
+            <button class="btn btn-accent" onclick="openModal('aiDeckModal')">🎨 簡報提示詞產生器 (NotebookLM / Gemini)</button>
+            <button class="btn btn-accent" onclick="openModal('aiQuizModal')">✨ AI 教材出題</button>
+            <button class="btn" onclick="openModal('textPollModal')">📝 立即文字派題</button>
+            <button class="btn" onclick="openCameraModal()">📷 全班相機 AI 辨識</button>
+          </div>
+        </div>`;
+    }
+
     async function startNewSession() {
-      if (!confirm('確定開啟全新場次（將產生新的 6 碼場次代碼與新 QR Code）？')) return;
+      if (!confirm('確定要清空目前畫面與舊紀錄，並開啟全新場次（產生新代碼與新 QR Code）嗎？')) return;
       roomCode = C.genRoomCode();
-      localStorage.setItem(ROOM_STORAGE_KEY, roomCode);
+      safeSessionSet(ROOM_STORAGE_KEY, roomCode);
       sessionCreatedAt = Date.now();
       roomAccess = { pin_hash: '', pin_required: false, locked: false };
       activePinPlain = '';
@@ -1097,6 +1117,8 @@ D. 備課、批改與回饋占走所有時間</textarea>
       responses = []; danmakuList = []; exitTicket = null; exitResponses = []; transcripts = [];
       document.getElementById('roomCodeBadge').textContent = roomCode;
       closeModal('settingsModal');
+      switchStageMode('interact');
+      renderWelcomeHome();
       updateRoomAccessUI();
       await connectSupabaseAndInitSession();
       renderRoster(); renderHistory(); renderDanmakuList();
