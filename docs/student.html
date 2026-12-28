@@ -303,9 +303,45 @@
         </div>`;
 
       if (act.type === 'choice') {
-        html += (act.options || []).map((o, i) => `
-          <button class="opt-btn ${selectedOption === i || myResp?.answer === i ? 'selected' : ''}" ${closed ? 'disabled' : ''} onclick="selectedOption=${i};renderStudentActivity()">${C.esc(o)}</button>`).join('');
-        html += `<button class="btn btn-primary" style="width:100%;padding:12px;margin-top:6px;" ${closed ? 'disabled' : ''} onclick="submitChoice()">${myResp ? '🔄 更新答案' : '✅ 送出選擇'}</button>`;
+        const hasKey = act.correct_index !== null && act.correct_index !== undefined && Number(act.correct_index) >= 0;
+        const correctIdx = hasKey ? Number(act.correct_index) : -1;
+        const submitted = Boolean(myResp);
+        const myAns = submitted ? Number(myResp.answer) : selectedOption;
+        const isCorrect = submitted && hasKey && myAns === correctIdx;
+        const lockedChoice = closed || (submitted && hasKey);
+        const singleExpl = (act.questions && act.questions[0] && act.questions[0].explanation) ? act.questions[0].explanation : '';
+
+        html += (act.options || []).map((o, i) => {
+          let cls = '';
+          let tag = '';
+          if (submitted && hasKey) {
+            if (i === correctIdx) { cls = 'opt-correct'; tag = '<span style="font-size:12px;font-weight:800;white-space:nowrap;">✅ 正確答案</span>'; }
+            else if (i === myAns) { cls = 'opt-wrong'; tag = '<span style="font-size:12px;font-weight:800;white-space:nowrap;">❌ 你的作答</span>'; }
+          } else if (myAns === i) {
+            cls = 'selected';
+          }
+          return `<button class="opt-btn ${cls}" ${lockedChoice ? 'disabled' : ''} onclick="selectedOption=${i};renderStudentActivity()"><span>${C.esc(o)}</span>${tag}</button>`;
+        }).join('');
+
+        if (!lockedChoice) {
+          html += `<button class="btn btn-primary" style="width:100%;padding:12px;margin-top:6px;" onclick="submitChoice()">${submitted ? '🔄 更新答案' : '✅ 送出選擇'}</button>`;
+        }
+        if (submitted && hasKey) {
+          const correctText = (act.options && act.options[correctIdx]) ? act.options[correctIdx] : `選項 ${correctIdx + 1}`;
+          if (isCorrect) {
+            html += `<div class="ans-feedback correct">
+              <div style="font-weight:800;font-size:15px;">✅ 答對了！</div>
+              <div style="margin-top:4px;">正確答案：<strong>${C.esc(correctText)}</strong></div>
+              ${singleExpl ? `<div style="margin-top:6px;color:#15803d;">💡 解析：${C.esc(singleExpl)}</div>` : ''}
+            </div>`;
+          } else {
+            html += `<div class="ans-feedback wrong">
+              <div style="font-weight:800;font-size:15px;">❌ 答錯了！</div>
+              <div style="margin-top:4px;color:#166534;">✅ 正確答案：<strong>${C.esc(correctText)}</strong></div>
+              ${singleExpl ? `<div style="margin-top:6px;color:#dc2626;font-weight:700;">💡 錯誤解析：${C.esc(singleExpl)}</div>` : ''}
+            </div>`;
+          }
+        }
       } else if (act.type === 'wordcloud') {
         html += `<div class="form-group"><input id="wcInput" placeholder="輸入 1~4 個字關鍵詞..." ${closed ? 'disabled' : ''} /></div>
           <button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitWordCloud()">☁️ 送出關鍵詞</button>`;
@@ -326,20 +362,79 @@
           ${myResp?.ai_feedback ? `<div class="ai-box" style="margin-top:14px;"><strong>🤖 AI 即時回饋：</strong><p style="font-size:13.5px;margin-top:4px;">${C.esc(myResp.ai_feedback)}</p></div>` : (myResp ? '<div style="text-align:center;font-size:13px;color:var(--text-muted);margin-top:10px;">⏳ 已上傳，教師端 AI 批改中...</div>' : '')}`;
       } else if (act.type === 'quiz') {
         const qs = act.questions || [];
-        html += qs.map((q, qi) => `<div class="card" style="margin-bottom:12px;">
-          <div style="font-weight:700;margin-bottom:8px;">Q${qi+1}. ${C.esc(q.prompt)}</div>
-          ${(q.options || []).map((o, oi) => `<button class="opt-btn ${quizAnswers[qi] === oi ? 'selected' : ''}" style="padding:9px 12px;font-size:14px;margin-bottom:6px;" ${closed ? 'disabled' : ''} onclick="quizAnswers[${qi}]=${oi};renderStudentActivity()">${C.esc(o)}</button>`).join('')}
-          ${myResp && q.explanation ? `<div style="font-size:12.5px;color:#059669;margin-top:6px;">💡 解析：${C.esc(q.explanation)}</div>` : ''}
-        </div>`).join('');
-        html += `<button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitQuiz()">✅ 提交整份測驗</button>`;
-        if (myResp) html += `<div class="ai-box" style="text-align:center;"><strong>🎉 測驗已提交！得分：${myResp.score ?? 0} / ${myResp.total ?? qs.length}</strong></div>`;
+        const submitted = Boolean(myResp);
+        const savedAns = submitted && Array.isArray(myResp.answer) ? myResp.answer : null;
+        const lockedQuiz = closed || submitted;
+
+        if (submitted) {
+          const sc = myResp.score ?? 0;
+          const tot = myResp.total ?? qs.length;
+          html += `<div class="ans-feedback ${sc === tot ? 'correct' : ''}" style="${sc < tot ? 'background:#fff7ed;border:1.5px solid #fdba74;color:#9a3412;' : ''}text-align:center;margin-top:0;margin-bottom:14px;">
+            <strong style="font-size:16px;">🎉 測驗已提交！得分：${sc} / ${tot} 題</strong>
+          </div>`;
+        }
+
+        html += qs.map((q, qi) => {
+          const chosen = savedAns ? savedAns[qi] : quizAnswers[qi];
+          const hasKey = q.correct_index !== null && q.correct_index !== undefined && Number(q.correct_index) >= 0;
+          const correctIdx = hasKey ? Number(q.correct_index) : -1;
+          const isCorrect = submitted && hasKey && chosen === correctIdx;
+          const correctText = (hasKey && q.options && q.options[correctIdx]) ? q.options[correctIdx] : '';
+
+          const statusBadge = submitted && hasKey
+            ? (isCorrect ? '<span class="badge badge-green">✅ 答對</span>' : '<span class="badge badge-red">❌ 答錯</span>')
+            : '';
+
+          const optsHtml = (q.options || []).map((o, oi) => {
+            let cls = '';
+            let tag = '';
+            if (submitted && hasKey) {
+              if (oi === correctIdx) { cls = 'opt-correct'; tag = '<span style="font-size:11.5px;font-weight:800;white-space:nowrap;">✅ 正確答案</span>'; }
+              else if (oi === chosen) { cls = 'opt-wrong'; tag = '<span style="font-size:11.5px;font-weight:800;white-space:nowrap;">❌ 你的作答</span>'; }
+            } else if (chosen === oi) {
+              cls = 'selected';
+            }
+            return `<button class="opt-btn ${cls}" style="padding:9px 12px;font-size:14px;margin-bottom:6px;" ${lockedQuiz ? 'disabled' : ''} onclick="quizAnswers[${qi}]=${oi};renderStudentActivity()"><span>${C.esc(o)}</span>${tag}</button>`;
+          }).join('');
+
+          let fbHtml = '';
+          if (submitted && hasKey) {
+            if (isCorrect) {
+              fbHtml = `<div class="ans-feedback correct">
+                <div style="font-weight:800;">✅ 答對了！正確答案：${C.esc(correctText)}</div>
+                ${q.explanation ? `<div style="margin-top:4px;color:#15803d;">💡 解析：${C.esc(q.explanation)}</div>` : ''}
+              </div>`;
+            } else {
+              const myChoiceText = (chosen !== undefined && chosen >= 0 && q.options && q.options[chosen]) ? q.options[chosen] : '未作答';
+              fbHtml = `<div class="ans-feedback wrong">
+                <div style="font-weight:800;">❌ 答錯了！（你的作答：${C.esc(myChoiceText)}）</div>
+                <div style="margin-top:4px;color:#166534;">✅ 正確答案：<strong>${C.esc(correctText)}</strong></div>
+                ${q.explanation ? `<div style="margin-top:5px;color:#dc2626;font-weight:700;">💡 錯誤解析：${C.esc(q.explanation)}</div>` : ''}
+              </div>`;
+            }
+          }
+
+          return `<div class="card" style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
+              <div style="font-weight:700;">Q${qi+1}. ${C.esc(q.prompt)}</div>
+              ${statusBadge}
+            </div>
+            ${optsHtml}
+            ${fbHtml}
+          </div>`;
+        }).join('');
+
+        if (!lockedQuiz) {
+          html += `<button class="btn btn-primary" style="width:100%;padding:12px;" onclick="submitQuiz()">✅ 提交整份測驗</button>`;
+        }
       } else {
         html += `${act.image_data ? `<img src="${act.image_data}" style="width:100%;border-radius:10px;margin-bottom:10px;" />` : ''}
           <div class="form-group"><textarea id="openAnsInput" rows="4" placeholder="寫下你的想法與理由..." ${closed ? 'disabled' : ''}>${C.esc(myResp?.text || '')}</textarea></div>
           <button class="btn btn-primary" style="width:100%;padding:12px;" ${closed ? 'disabled' : ''} onclick="submitOpen()">${myResp ? '🔄 更新想法' : '✅ 送出回答'}</button>`;
       }
 
-      if (myResp && act.type !== 'quiz' && act.type !== 'photo') {
+      const choiceHasKey = act.type === 'choice' && act.correct_index !== null && act.correct_index !== undefined && Number(act.correct_index) >= 0;
+      if (myResp && act.type !== 'quiz' && act.type !== 'photo' && !choiceHasKey) {
         html += `<div style="text-align:center;color:var(--success);font-weight:700;font-size:13.5px;margin-top:10px;">✅ 已成功送出！</div>`;
       }
       area.innerHTML = html;

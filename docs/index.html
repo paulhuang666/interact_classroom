@@ -1520,7 +1520,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
     async function pushSingleGeneratedQuestion(idx) {
       const q = generatedQuizData?.questions?.[idx]; if (!q) return;
       if (!q.options?.length) await pushActivity({ type: 'open', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: [], questions: [] });
-      else await pushActivity({ type: 'choice', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: q.options, correct_index: q.correct_index, questions: [] });
+      else await pushActivity({ type: 'choice', title: q.prompt, prompt: `出自：${generatedQuizData.title}`, options: q.options, correct_index: q.correct_index, questions: q.explanation ? [{ explanation: q.explanation }] : [] });
       closeModal('aiQuizModal');
     }
     async function pushGeneratedQuiz() {
