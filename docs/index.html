@@ -1299,7 +1299,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
             `\n=== 教材內容 ===\n${fullMaterial}`,
           ].join('\n');
 
-          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, docPayload.mediaParts);
+          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, docPayload.mediaParts, { jsonMode: true });
           generatedQuizData = { ...C.parseJsonFromLlm(raw), qtype, source: 'gemini' };
         } else {
           const topic = (currentAiDoc?.fileName || noteText.slice(0, 20) || '課堂教材').replace(/\.(pdf|pptx|docx|txt|md)$/i, '');
@@ -1387,7 +1387,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       if (cfg.geminiKey && resps.length) {
         try {
           const prompt = `你是台灣教學分析專家，請分析以下學生作答（繁體中文），嚴格回傳純 JSON：{"headline":"重點標題","summary":"100字趨勢摘要","themes":["歸納1","歸納2","歸納3"],"teaching_tip":"下一步教學建議"}\n資料：${JSON.stringify({ title: act.title, responses: resps.map((r) => ({ name: r.student_name, text: r.text || r.answer })) })}`;
-          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt);
+          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, null, { jsonMode: true });
           analysis = { ...C.parseJsonFromLlm(raw), source: 'gemini' };
         } catch (e) { alert('Gemini 分析失敗：' + e.message); }
       }
@@ -1434,7 +1434,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       if (cfg.geminiKey) {
         try {
           const prompt = `你是教室鏡頭 AI 辨識助教（不儲存照片、不做人臉辨識）。模式：${modeLabel}。自訂條件：${custom || '無'}。請統計畫面中各分類人數，嚴格回傳純 JSON：{"total_detected":人數,"confidence":95,"counts":[{"label":"分類1","count":1},{"label":"分類2","count":0}],"description":"簡短描述畫面手勢或作答情況"}`;
-          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, dataUrl);
+          const raw = await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, dataUrl, { jsonMode: true });
           parsed = C.parseJsonFromLlm(raw);
         } catch (e) { alert('Gemini 鏡頭辨識失敗：' + e.message); }
       }
@@ -1612,7 +1612,7 @@ D. 備課、批改與回饋占走所有時間</textarea>
       if (cfg.geminiKey) {
         try {
           const prompt = `你是台灣教學評鑑專家，請為本節課撰寫《INTERACT SESSION REPORT》AI 總評（繁體中文），嚴格回傳純 JSON：{"engagement_level":"高/中/低","ai_summary":"180字深度分析","recommendations":["建議1","建議2","建議3"]}\n課堂數據：${JSON.stringify({ title: cfg.courseTitle, participants: students.length, activities: activities.map((a) => a.title), responses_count: responses.length, danmaku: danmakuList.slice(-10).map((d) => d.text), exit_ticket: exitResponses.slice(-10) })}`;
-          const parsed = C.parseJsonFromLlm(await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt));
+          const parsed = C.parseJsonFromLlm(await C.callGemini(cfg.geminiKey, cfg.geminiModel, prompt, null, { jsonMode: true }));
           level = parsed.engagement_level || level;
           aiSummary = parsed.ai_summary || aiSummary;
           recs = parsed.recommendations || recs;

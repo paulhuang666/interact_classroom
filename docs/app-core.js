@@ -50,7 +50,21 @@ window.InterActCore = (() => {
     } else if (cleaned.includes('```')) {
       cleaned = cleaned.split('```')[1].split('```')[0].trim();
     }
-    return JSON.parse(cleaned);
+    // Extract outermost JSON object if surrounded by extra text
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+    }
+    try {
+      return JSON.parse(cleaned);
+    } catch (_) {
+      // Repair common LLM JSON glitches: trailing commas & raw control chars inside strings
+      const repaired = cleaned
+        .replace(/,\s*([}\]])/g, '$1')
+        .replace(/[\u0000-\u0019]+/g, ' ');
+      return JSON.parse(repaired);
+    }
   }
 
   function dataUrlToInlinePart(item) {
@@ -71,13 +85,17 @@ window.InterActCore = (() => {
     return null;
   }
 
-  async function callGemini(apiKey, model, promptText, mediaInput = null) {
+  async function callGemini(apiKey, model, promptText, mediaInput = null, options = {}) {
     if (!apiKey || !apiKey.trim()) return null;
     const parts = [{ text: promptText }];
     const mediaList = Array.isArray(mediaInput) ? mediaInput : (mediaInput ? [mediaInput] : []);
     for (const m of mediaList) {
       const part = dataUrlToInlinePart(m);
       if (part) parts.push(part);
+    }
+    const reqBody = { contents: [{ parts }] };
+    if (options && options.jsonMode) {
+      reqBody.generationConfig = { responseMimeType: 'application/json' };
     }
     const candidates = [model || 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.0-flash', 'gemini-2.5-flash'];
     const tried = new Set();
@@ -89,7 +107,7 @@ window.InterActCore = (() => {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts }] }),
+        body: JSON.stringify(reqBody),
       });
       if (res.ok) {
         const json = await res.json();
